@@ -1,7 +1,6 @@
 
 #include "CellEngineParticlesKindsManager.h"
 
-#include "CellEngineGenesPromotersAndGenesStartCodonsFinder.h"
 #include "CellEngineGenomeNucleicAcidsParticlesInVoxelSpaceGenerator.h"
 
 #ifdef USING_MODULES
