@@ -93,7 +93,7 @@ public:
         return ParticleParam.ParticleUniqueId;
     }
 protected:
-    virtual void RemoveParticle(UniqueIdUInt64Type ParticleUniqueId, bool ClearElements, bool CountAllParticlesBool) = 0;
+    virtual void RemoveParticle(UniqueIdUInt64Type ParticleUniqueId, bool ClearElements, bool CountAllParticlesBool, bool PrintLogs) = 0;
 public:
     template <class T, class A>
     void PreprocessData(const std::vector<A> Particle::*ListOfElements, const std::vector<A> ParticleKind::*ListOfElementsOfParticleKind, bool UpdateParticleKindListOfElementsBool);

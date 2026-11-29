@@ -11,7 +11,7 @@ protected:
 protected:
     virtual void ClearSpaceForParticle(Particle& ParticleObject, bool ClearVoxels) = 0;
 public:
-    void RemoveParticle(UniqueIdUInt64Type ParticleUniqueId, bool ClearVoxels, bool CountAllParticlesBool) override;
+    void RemoveParticle(UniqueIdUInt64Type ParticleUniqueId, bool ClearVoxels, bool CountAllParticlesBool, bool PrintLogs) override;
 protected:
     void MakingZeroSizeForContainersForFoundParticlesInProximity();
     void UpdateFoundNucleotidesForFoundParticlesInProximity(UnsignedInt ParticleUniqueId);

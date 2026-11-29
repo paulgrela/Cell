@@ -1091,7 +1091,7 @@ void CellEngineSimulationParallelTasksExecutionManager::ExchangeParticlesBetween
                 {
                     CurrentThreadLocalSimulationSpaceData->SetCurrentSectorPos(SectorPosType{ .PosX = static_cast<SignedInt>(SenderSectorPos.X), .PosY = static_cast<SignedInt>(SenderSectorPos.Y), .PosZ = static_cast<SignedInt>(SenderSectorPos.Z) });
 
-                    CurrentThreadLocalSimulationSpaceData->RemoveParticle(ParticleUniqueId, true, false);
+                    CurrentThreadLocalSimulationSpaceData->RemoveParticle(ParticleUniqueId, true, false, true);
 
                     CurrentThreadLocalSimulationSpaceData->NumberOfParticlesToBeMovedInDiffusionConfirmedAfterSentInAnotherParallelTask++;
 
@@ -1215,7 +1215,7 @@ void CellEngineSimulationParallelTasksExecutionManager::ExchangeParticlesBetween
         {
             CurrentThreadLocalSimulationSpaceData->SetCurrentSectorPos(SectorPosType{ .PosX = static_cast<SignedInt>(SenderSectorPos.X), .PosY = static_cast<SignedInt>(SenderSectorPos.Y), .PosZ = static_cast<SignedInt>(SenderSectorPos.Z) });
 
-            CurrentThreadLocalSimulationSpaceData->RemoveParticle(ParticleUniqueId, true, false);
+            CurrentThreadLocalSimulationSpaceData->RemoveParticle(ParticleUniqueId, true, false, true);
 
             CurrentThreadLocalSimulationSpaceData->NumberOfParticlesToBeMovedInDiffusionConfirmedAfterSentInAnotherParallelTask++;
 
@@ -1375,7 +1375,7 @@ void CellEngineSimulationParallelTasksExecutionManager::ExchangeParticlesBetween
         {
             CurrentThreadLocalSimulationSpaceData->SetCurrentSectorPos(SectorPosType{ .PosX = static_cast<SignedInt>(SenderSectorPos.X), .PosY = static_cast<SignedInt>(SenderSectorPos.Y), .PosZ = static_cast<SignedInt>(SenderSectorPos.Z) });
 
-            CurrentThreadLocalSimulationSpaceData->RemoveParticle(ParticleUniqueId, true, false);
+            CurrentThreadLocalSimulationSpaceData->RemoveParticle(ParticleUniqueId, true, false, true);
 
             CurrentThreadLocalSimulationSpaceData->NumberOfParticlesToBeMovedInDiffusionConfirmedAfterSentInAnotherParallelTask++;
 
@@ -1754,7 +1754,7 @@ void CellEngineSimulationParallelTasksExecutionManager::ExchangeParticlesBetween
                 {
                     SetCurrentSectorPos(AllParticlesSentToAnotherProcess.find(ParticleToRemoveConfirmedIndex)->second);
 
-                    RemoveParticle(ParticleToRemoveConfirmedIndex, true, false);
+                    RemoveParticle(ParticleToRemoveConfirmedIndex, true, false, true);
 
                     NumberOfParticlesToBeMovedInDiffusionConfirmedAfterSentInAnotherParallelTask++;
                 }
@@ -2215,7 +2215,7 @@ void CellEngineSimulationParallelTasksExecutionManager::RemoveParticlesInsertedB
                 const auto& ParticleSent = ParticlesSent[ParticleIndex];
 
                 SetCurrentSectorPos(SectorPosType{ .PosX = static_cast<SignedInt>(ParticleSent.SenderSectorPos.X), .PosY = static_cast<SignedInt>(ParticleSent.SenderSectorPos.Y), .PosZ = static_cast<SignedInt>(ParticleSent.SenderSectorPos.Z) });
-                RemoveParticle(ParticleSent.ParticleUniqueId, true, false);
+                RemoveParticle(ParticleSent.ParticleUniqueId, true, false, true);
 
                 NumberOfParticlesToBeMovedInDiffusionConfirmedAfterSentInAnotherParallelTask++;
             }

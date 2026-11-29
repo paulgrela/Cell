@@ -47,7 +47,7 @@ protected:
     std::tuple<IndexesChosenForReactionType, bool> ChooseParticlesForReactionFromAllParticlesInProximity(const ChemicalReaction& ReactionObject);
 protected:
     void PrepareRandomReaction();
-    void FindAndExecuteRandomReactionVersion3(UnsignedInt MaxNumberOfReactantsParam);
+    void FindAndExecuteRandomReactionProper(UnsignedInt MaxNumberOfReactantsParam);
 private:
     set<UnsignedInt> GetAllPossibleReactionsFromParticlesInProximity();
 public:

@@ -19,7 +19,7 @@ void CellEngineGenomeNucleicAcidsParticlesInSpaceGenerator::EraseAllDNAParticles
         LoggersManagerObject.Log(STREAM("Number of DNA particles to be removed = " << GetNumberOfParticlesWithChosenParticleKindId(CellEngineConfigDataObject.DNAIdentifier)));
 
         for (const auto& ParticleUniqueId : GetAllParticlesWithChosenParticleKindId(CellEngineConfigDataObject.DNAIdentifier))
-            RemoveParticle(ParticleUniqueId, true, false);
+            RemoveParticle(ParticleUniqueId, true, false, false);
 
         LoggersManagerObject.Log(STREAM("Number of DNA particles after remove = " << GetNumberOfParticlesWithChosenParticleKindId(CellEngineConfigDataObject.DNAIdentifier)));
 

@@ -789,7 +789,7 @@ void CellEngineParticlesBinaryDataFileReaderWriter::ReadAllDataFromBinaryFileAnd
 
         PrintStatistics();
 
-        ChemicalReactionsManagerObject.PreprocessAllChemicalReactions();
+        ChemicalReactionsManagerObject.PreprocessAllChemicalReactions(CellEngineConfigDataObject.ReverseReactantsAndProductsBecauseOfFormerErrorBool);
 
         PreprocessLinkAndAssociateEveryParticleKindWithProperChemicalReaction();
 

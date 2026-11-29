@@ -45,15 +45,15 @@ bool CellEngineParticlesVoxelsShapesGenerator::CheckFreeSpaceForSphereSelectedSp
 {
     try
     {
-        UnsignedInt RadiusParam = RadiusXParam;
+        const UnsignedInt RadiusParam = RadiusXParam;
 
         for (SignedInt x = 0; x < RadiusParam * 2; x += static_cast<SignedInt>(StepX))
             for (SignedInt y = 0; y < RadiusParam * 2; y += static_cast<SignedInt>(StepY))
                 for (SignedInt z = 0; z < RadiusParam * 2; z += static_cast<SignedInt>(StepZ))
                 {
-                    SignedInt dx = static_cast<SignedInt>(RadiusParam) - x;
-                    SignedInt dy = static_cast<SignedInt>(RadiusParam) - y;
-                    SignedInt dz = static_cast<SignedInt>(RadiusParam) - z;
+                    const SignedInt dx = static_cast<SignedInt>(RadiusParam) - x;
+                    const SignedInt dy = static_cast<SignedInt>(RadiusParam) - y;
+                    const SignedInt dz = static_cast<SignedInt>(RadiusParam) - z;
                     if ((dx * dx + dy * dy + dz * dz) <= (RadiusParam * RadiusParam))
                         if (GetSpaceVoxel(PosXStart + dx, PosYStart + dy, PosZStart + dz) != ValueToCheck)
                             return false;
@@ -68,15 +68,15 @@ void CellEngineParticlesVoxelsShapesGenerator::SetValueToVoxelsForSphereSelected
 {
     try
     {
-        UnsignedInt RadiusParam = RadiusXParam;
+        const UnsignedInt RadiusParam = RadiusXParam;
 
         for (SignedInt x = 0; x < RadiusParam * 2; x += static_cast<SignedInt>(StepX))
             for (SignedInt y = 0; y < RadiusParam * 2; y += static_cast<SignedInt>(StepY))
                 for (SignedInt z = 0; z < RadiusParam * 2; z += static_cast<SignedInt>(StepZ))
                 {
-                    SignedInt dx = static_cast<SignedInt>(RadiusParam) - x;
-                    SignedInt dy = static_cast<SignedInt>(RadiusParam) - y;
-                    SignedInt dz = static_cast<SignedInt>(RadiusParam) - z;
+                    const SignedInt dx = static_cast<SignedInt>(RadiusParam) - x;
+                    const SignedInt dy = static_cast<SignedInt>(RadiusParam) - y;
+                    const SignedInt dz = static_cast<SignedInt>(RadiusParam) - z;
                     if ((dx * dx + dy * dy + dz * dz) <= (RadiusParam * RadiusParam))
                         SetValueToSpaceVoxelWithFillingListOfVoxelsOfParticle(FilledSpaceVoxels, VoxelValue, PosXStart + dx, PosYStart + dy, PosZStart + dz);
                 }
@@ -92,9 +92,9 @@ bool CellEngineParticlesVoxelsShapesGenerator::CheckFreeSpaceForEllipsoidSelecte
             for (SignedInt y = 0; y < RadiusYParam * 2; y += static_cast<SignedInt>(StepY))
                 for (SignedInt z = 0; z < RadiusZParam * 2; z+= static_cast<SignedInt>(StepZ))
                 {
-                    SignedInt dx = static_cast<SignedInt>(RadiusXParam) - x;
-                    SignedInt dy = static_cast<SignedInt>(RadiusYParam) - y;
-                    SignedInt dz = static_cast<SignedInt>(RadiusZParam) - z;
+                    const SignedInt dx = static_cast<SignedInt>(RadiusXParam) - x;
+                    const SignedInt dy = static_cast<SignedInt>(RadiusYParam) - y;
+                    const SignedInt dz = static_cast<SignedInt>(RadiusZParam) - z;
                     if ((dx * dx * RadiusYParam * RadiusYParam * RadiusZParam * RadiusZParam + dy * dy * RadiusXParam * RadiusXParam * RadiusZParam * RadiusZParam + dz * dz * RadiusXParam * RadiusXParam * RadiusYParam * RadiusYParam) <= (RadiusXParam * RadiusXParam * RadiusYParam * RadiusYParam * RadiusZParam * RadiusZParam))
                         if (GetSpaceVoxel(PosXStart + dx, PosYStart + dy, PosZStart + dz) != ValueToCheck)
                             return false;
@@ -113,9 +113,9 @@ void CellEngineParticlesVoxelsShapesGenerator::SetValueToVoxelsForEllipsoidSelec
             for (SignedInt y = 0; y < RadiusYParam * 2; y += static_cast<SignedInt>(StepY))
                 for (SignedInt z = 0; z < RadiusZParam * 2; z += static_cast<SignedInt>(StepZ))
                 {
-                    SignedInt dx = static_cast<SignedInt>(RadiusXParam) - x;
-                    SignedInt dy = static_cast<SignedInt>(RadiusYParam) - y;
-                    SignedInt dz = static_cast<SignedInt>(RadiusZParam) - z;
+                    const SignedInt dx = static_cast<SignedInt>(RadiusXParam) - x;
+                    const SignedInt dy = static_cast<SignedInt>(RadiusYParam) - y;
+                    const SignedInt dz = static_cast<SignedInt>(RadiusZParam) - z;
                     if ((dx * dx * RadiusYParam * RadiusYParam * RadiusZParam * RadiusZParam + dy * dy * RadiusXParam * RadiusXParam * RadiusZParam * RadiusZParam + dz * dz * RadiusXParam * RadiusXParam * RadiusYParam * RadiusYParam) <= (RadiusXParam * RadiusXParam * RadiusYParam * RadiusYParam * RadiusZParam * RadiusZParam))
                         SetValueToSpaceVoxelWithFillingListOfVoxelsOfParticle(FilledSpaceVoxels, VoxelValue, PosXStart + dx, PosYStart + dy, PosZStart + dz);
                 }

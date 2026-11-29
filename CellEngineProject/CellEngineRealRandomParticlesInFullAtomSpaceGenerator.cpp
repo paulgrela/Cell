@@ -260,7 +260,7 @@ bool CellEngineRealRandomParticlesInFullAtomSpaceGenerator::TryToGenerateRandomP
                 TryResult = GenerateParticleAtomsWhenSelectedSpaceIsFree(Particles, LastParticleUniqueId = AddNewParticle(Particle(GetNewFreeParticleUniqueId(), ParticleKindId, 1, -1, 1, ParticleKindObject.second.ElectricCharge, GeneSequence, CellEngineUseful::GetVector3FormVMathVec3ForColor(CellEngineColorsObject.GetRandomColor()))), PosX, PosY, PosZ, SizeX, SizeY, SizeZ, 0, 0, 0, 0, 0, 0, &CellEngineParticlesFullAtomShapesGenerator::CheckFreeSpaceInCuboidSelectedSpace, &CellEngineParticlesFullAtomShapesGenerator::SetValueToAtomsForCuboidSelectedSpace);
 
             if (TryResult == false)
-                RemoveParticle(LastParticleUniqueId, true, false);
+                RemoveParticle(LastParticleUniqueId, true, false, true);
 
             TryInsertNewParticleCounter++;
         }
@@ -413,7 +413,7 @@ void CellEngineRealRandomParticlesInFullAtomSpaceGenerator::RemoveParticlesWithC
             if (ParticleUniqueIdCounter + 1 > NumberOfParticlesToBeRemoved)
                 break;
 
-            RemoveParticle(ParticleUniqueId, true, false);
+            RemoveParticle(ParticleUniqueId, true, false, true);
             ParticleUniqueIdCounter++;
         }
     }
@@ -425,7 +425,7 @@ void CellEngineRealRandomParticlesInFullAtomSpaceGenerator::RemoveAllParticlesWi
     try
     {
         for (const auto& ParticleUniqueId : GetAllParticlesWithChosenParticleKindId(ParticleKindId))
-            RemoveParticle(ParticleUniqueId, true, false);
+            RemoveParticle(ParticleUniqueId, true, false, true);
     }
     CATCH("removing all of particles with chosen entity id")
 }
@@ -441,7 +441,7 @@ void CellEngineRealRandomParticlesInFullAtomSpaceGenerator::RemoveParticlesWithC
             if (ParticleUniqueIdCounter + 1 > NumberOfParticlesToBeRemoved)
                 break;
 
-            RemoveParticle(ParticleUniqueId, true, false);
+            RemoveParticle(ParticleUniqueId, true, false, true);
             ParticleUniqueIdCounter++;
         }
     }
@@ -453,7 +453,7 @@ void CellEngineRealRandomParticlesInFullAtomSpaceGenerator::RemoveAllParticlesWi
     try
     {
         for (const auto& ParticleUniqueId : GetAllParticlesWithChosenParticleType(ParticleTypeParam))
-            RemoveParticle(ParticleUniqueId, true, false);
+            RemoveParticle(ParticleUniqueId, true, false, true);
     }
     CATCH("removing all of particles with chosen particle type")
 }

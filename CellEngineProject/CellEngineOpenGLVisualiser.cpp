@@ -838,8 +838,6 @@ void CellEngineOpenGLVisualiser::PrintAtomDescriptionOnScreen(CellEngineAtom& Ch
 {
     try
     {
-        glDisable(GL_CULL_FACE);
-
         TextOverlayObject.Clear();
 
         string LocalTextStr = CellEngineUseful::AtomDescriptionTextsObject.Texts[0] = string("Name = ") + ChosenAtomObject1.Name + " ResName = " + ChosenAtomObject1.ResName + "S[" + to_string(ChosenParticleObject1.ParticleSectorPos.PosX) + "," + to_string(ChosenParticleObject1.ParticleSectorPos.PosY) + "," + to_string(ChosenParticleObject1.ParticleSectorPos.PosZ) + "]";
@@ -855,13 +853,15 @@ void CellEngineOpenGLVisualiser::PrintAtomDescriptionOnScreen(CellEngineAtom& Ch
 
         if (CellEngineConfigDataObject.PrintAtomDescriptionOnScreen == true)
         {
+            glDisable(GL_CULL_FACE);
+
             ClearRectangleOnScreen(0, Info.WindowHeight - 16, Info.WindowWidth, 16);
 
             TextOverlayObject.DrawText(string("ATOM DATA: " + LocalTextStr).c_str(), 0, 0);
             TextOverlayObject.Draw();
-        }
 
-        glEnable(GL_CULL_FACE);
+            glEnable(GL_CULL_FACE);
+        }
     }
     CATCH("printing atom description on screen")
 }

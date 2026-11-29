@@ -73,9 +73,9 @@ private:
         }
     }
 public:
-    void PreprocessAllChemicalReactions()
+    void PreprocessAllChemicalReactions(const bool ReverseReactantsAndProductsBecauseOfFormerErrorBool)
     {
-        if (CellEngineConfigDataObject.ReverseReactantsAndProductsBecauseOfFormerErrorBool == true)
+        if (ReverseReactantsAndProductsBecauseOfFormerErrorBool == true)
             ReverseReactantsAndProductsBecauseOfFormerError();
 
         SortReactantsAndProductsForEveryChemicalReaction();

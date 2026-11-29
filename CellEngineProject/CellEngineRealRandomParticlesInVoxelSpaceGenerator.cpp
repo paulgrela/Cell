@@ -255,7 +255,7 @@ bool CellEngineRealRandomParticlesInVoxelSpaceGenerator::TryToGenerateRandomPart
             else
                 TryResult = GenerateParticleVoxelsWhenSelectedSpaceIsFree(LastParticleUniqueId = AddNewParticle(Particle(GetNewFreeParticleUniqueId(), ParticleKindId, 1, -1, 1, ParticleKindObject.second.ElectricCharge, GeneSequence, CellEngineUseful::GetVector3FormVMathVec3ForColor(CellEngineColorsObject.GetRandomColor()))), PosX, PosY, PosZ, SizeX, SizeY, SizeZ, 0, 0, 0, CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension, CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension, CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension, &CellEngineParticlesVoxelsShapesGenerator::CheckFreeSpaceInCuboidSelectedSpace, &CellEngineParticlesVoxelsShapesGenerator::SetValueToVoxelsForCuboidSelectedSpace);
             if (TryResult == false)
-                RemoveParticle(LastParticleUniqueId, true, false);
+                RemoveParticle(LastParticleUniqueId, true, false, true);
             TryInsertNewParticleCounter++;
         }
 
@@ -407,7 +407,7 @@ void CellEngineRealRandomParticlesInVoxelSpaceGenerator::RemoveParticlesWithChos
             if (ParticleUniqueIdCounter + 1 > NumberOfParticlesToBeRemoved)
                 break;
 
-            RemoveParticle(ParticleUniqueId, true, false);
+            RemoveParticle(ParticleUniqueId, true, false, true);
             ParticleUniqueIdCounter++;
         }
     }
@@ -419,7 +419,7 @@ void CellEngineRealRandomParticlesInVoxelSpaceGenerator::RemoveAllParticlesWithC
     try
     {
         for (const auto& ParticleUniqueId : GetAllParticlesWithChosenParticleKindId(ParticleKindId))
-            RemoveParticle(ParticleUniqueId, true, false);
+            RemoveParticle(ParticleUniqueId, true, false, true);
     }
     CATCH("removing all of particles with chosen entity id")
 }
@@ -435,7 +435,7 @@ void CellEngineRealRandomParticlesInVoxelSpaceGenerator::RemoveParticlesWithChos
             if (ParticleUniqueIdCounter + 1 > NumberOfParticlesToBeRemoved)
                 break;
 
-            RemoveParticle(ParticleUniqueId, true, false);
+            RemoveParticle(ParticleUniqueId, true, false, true);
             ParticleUniqueIdCounter++;
         }
     }
@@ -447,7 +447,7 @@ void CellEngineRealRandomParticlesInVoxelSpaceGenerator::RemoveAllParticlesWithC
     try
     {
         for (const auto& ParticleUniqueId : GetAllParticlesWithChosenParticleType(ParticleTypeParam))
-            RemoveParticle(ParticleUniqueId, true, false);
+            RemoveParticle(ParticleUniqueId, true, false, true);
     }
     CATCH("removing all of particles with chosen particle type")
 }

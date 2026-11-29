@@ -53,7 +53,7 @@ tuple<UnsignedInt, UnsignedInt, UnsignedInt> CellEngineGenomeNucleicAcidsParticl
 
         LastLocalRandomPos = GetParticleFromUniqueId(PreviousParticleUniqueId).ListOfVoxels[0];
 
-        RemoveParticle(PreviousParticleUniqueId, true, false);
+        RemoveParticle(PreviousParticleUniqueId, true, false, true);
 
         LoggersManagerObject.Log(STREAM("ERASED PARTICLE PreviousParticleUniqueId = " << PreviousParticleUniqueId << " RandomPosX = " << LastLocalRandomPos.X << " RandomPosY = " << LastLocalRandomPos.Y << " RandomPosZ = " << LastLocalRandomPos.Z));
     }

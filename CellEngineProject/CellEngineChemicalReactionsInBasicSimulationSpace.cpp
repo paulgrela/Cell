@@ -25,7 +25,7 @@ void CellEngineChemicalReactionsInBasicSimulationSpace::EraseParticleChosenForRe
 
         ParticlesBackup.emplace_back(std::move(ParticleObjectToBeErased));
 
-        RemoveParticle(ParticleUniqueIdChosenForReaction, true, false);
+        RemoveParticle(ParticleUniqueIdChosenForReaction, true, false, true);
 
         RemovedParticlesInReactions++;
     }
