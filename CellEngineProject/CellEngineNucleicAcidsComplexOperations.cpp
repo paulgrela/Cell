@@ -25,9 +25,15 @@ void CellEngineNucleicAcidsComplexOperations::SelectMPIorThreadsForMoveParticleN
     try
     {
         if (CellEngineConfigDataObject.FullAtomMPIParallelProcessesExecution == false && CellEngineConfigDataObject.NonParallelProcessesExecution == false)
+        {
+            DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("MOVE 1"));)
             Move2ParticlesNearOtherParticleIfSpaceIsEmptyOrNearSpace(SimulationSpaceDataForThreads->ListOfParticlesToChangeSectors, ParticleObject1, NewPositionParticleObject1, AddX1, AddY1, AddZ1, ParticleObject2, NewPositionParticleObject2, AddX2, AddY2, AddZ2);
+        }
         else
+        {
+            DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("MOVE 2"));)
             Move2ParticlesNearOtherParticleIfSpaceIsEmptyOrNearSpace(ListOfParticlesToChangeSectors, ParticleObject1, NewPositionParticleObject1, AddX1, AddY1, AddZ1, ParticleObject2, NewPositionParticleObject2, AddX2, AddY2, AddZ2);
+        }
     }
     CATCH("")
 }
@@ -43,7 +49,7 @@ bool CellEngineNucleicAcidsComplexOperations::CutDNAInChosenPlace(const bool Bot
     {
         if (NucleotidesIndexesChosenForReaction.size() == 1)
         {
-            LoggersManagerObject.Log(STREAM("CUT inside 1"));
+            DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("CUT inside 1"));)
 
             const auto NucleotidePtr1 = get<0>(GetNucleotidesSequence(&Particle::Next, ReactionObject.Reactants[NucleotidesIndexesChosenForReaction[0].second].SequenceStr.length() + ReactionObject.AdditionalParameter1, GetParticleFromUniqueId(NucleotidesIndexesChosenForReaction[0].first), false, false, [](const Particle*){ return true; }));
 
@@ -87,7 +93,7 @@ bool CellEngineNucleicAcidsComplexOperations::LinkDNAInChosenPlaceSpecialReactio
     {
         if (NucleotidesIndexesChosenForReaction.size() == 2)
         {
-            LoggersManagerObject.Log(STREAM("LINK 1 inside 1"));
+            DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("LINK 1 inside 1"));)
 
             Particle* NucleotideObjectForReactionPtr1 = &GetParticleFromUniqueId(NucleotidesIndexesChosenForReaction[0].first);
             Particle* NucleotideObjectForReactionPtr2 = get<0>(GetNucleotidesSequence(&Particle::Next, ReactionObject.Reactants[NucleotidesIndexesChosenForReaction[1].second].SequenceStr.length() - 1, GetParticleFromUniqueId(NucleotidesIndexesChosenForReaction[1].first), false, false, [](const Particle*){ return true; }));
@@ -95,10 +101,10 @@ bool CellEngineNucleicAcidsComplexOperations::LinkDNAInChosenPlaceSpecialReactio
             Particle* NucleotideObjectForReactionPtr1Inv = &GetParticleFromUniqueId(NucleotidesIndexesChosenForReaction[1].first);
             Particle* NucleotideObjectForReactionPtr2Inv = get<0>(GetNucleotidesSequence(&Particle::Next, ReactionObject.Reactants[NucleotidesIndexesChosenForReaction[0].second].SequenceStr.length() - 1, GetParticleFromUniqueId(NucleotidesIndexesChosenForReaction[0].first), false, false, [](const Particle*){ return true; }));
 
-            LoggersManagerObject.Log(STREAM("NUCLEOTIDE 1 GENOME INDEX = " << NucleotideObjectForReactionPtr1->GenomeIndex));
-            LoggersManagerObject.Log(STREAM("NUCLEOTIDE 2 GENOME INDEX = " << NucleotideObjectForReactionPtr2->GenomeIndex));
-            LoggersManagerObject.Log(STREAM("NUCLEOTIDE 1INV GENOME INDEX = " << NucleotideObjectForReactionPtr1Inv->GenomeIndex));
-            LoggersManagerObject.Log(STREAM("NUCLEOTIDE 2INV GENOME INDEX = " << NucleotideObjectForReactionPtr2Inv->GenomeIndex));
+            DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("NUCLEOTIDE 1 GENOME INDEX = " << NucleotideObjectForReactionPtr1->GenomeIndex));)
+            DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("NUCLEOTIDE 2 GENOME INDEX = " << NucleotideObjectForReactionPtr2->GenomeIndex));)
+            DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("NUCLEOTIDE 1INV GENOME INDEX = " << NucleotideObjectForReactionPtr1Inv->GenomeIndex));)
+            DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("NUCLEOTIDE 2INV GENOME INDEX = " << NucleotideObjectForReactionPtr2Inv->GenomeIndex));)
 
             if (NucleotideObjectForReactionPtr1->Prev == nullptr && NucleotideObjectForReactionPtr2->Next == nullptr)
                 LinkDNA(NucleotideObjectForReactionPtr1, NucleotideObjectForReactionPtr2);
@@ -123,11 +129,11 @@ bool CellEngineNucleicAcidsComplexOperations::LinkDNAInAnyPlace(const bool BothS
     {
         if (LocalThreadParticlesInProximityObject.NucleotidesWithFreePrevEndingsFoundInProximity.empty() == false && LocalThreadParticlesInProximityObject.NucleotidesWithFreeNextEndingsFoundInProximity.empty() == false)
         {
-            LoggersManagerObject.Log(STREAM("LINK 1 or 2 ANY inside 1"));
+            DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("LINK 1 or 2 ANY inside 1"));)
 
             if (DistanceOfParticles(GetParticleFromUniqueId(LocalThreadParticlesInProximityObject.NucleotidesWithFreePrevEndingsFoundInProximity[0]), GetParticleFromUniqueId(LocalThreadParticlesInProximityObject.NucleotidesWithFreeNextEndingsFoundInProximity[0])) <= 2.0)
             {
-                LoggersManagerObject.Log(STREAM("LINK 1 or 2 ANY CLOSE ENOUGH"));
+                DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("LINK 1 or 2 ANY CLOSE ENOUGH"));)
 
                 LinkDNA(&GetParticleFromUniqueId(LocalThreadParticlesInProximityObject.NucleotidesWithFreePrevEndingsFoundInProximity[0]), &GetParticleFromUniqueId(LocalThreadParticlesInProximityObject.NucleotidesWithFreeNextEndingsFoundInProximity[0]));
 
@@ -159,7 +165,7 @@ bool CellEngineNucleicAcidsComplexOperations::CutDNACrisperInChosenPlace(const b
     {
         if (NucleotidesIndexesChosenForReaction.size() == 1)
         {
-            LoggersManagerObject.Log(STREAM("CUT CRISPER inside 1"));
+            DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("CUT CRISPER inside 1"));)
 
             Particle* FirstStrand = get<0>(GetNucleotidesSequence(&Particle::Next, ReactionObject.AdditionalParameter1, GetParticleFromUniqueId(NucleotidesIndexesChosenForReaction[0].first), false, false, [](const Particle*){ return true; }))->Prev;
 
@@ -195,11 +201,11 @@ bool CellEngineNucleicAcidsComplexOperations::LinkDNALigaseInAnyPlaceSpecialReac
     {
         if (LocalThreadParticlesInProximityObject.NucleotidesWithFreePrevEndingsFoundInProximity.empty() == false && LocalThreadParticlesInProximityObject.NucleotidesWithFreeNextEndingsFoundInProximity.empty() == false)
         {
-            LoggersManagerObject.Log(STREAM("LINK 2 ANY COMPATIBLE inside 1"));
+            DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("LINK 2 ANY COMPATIBLE inside 1"));)
 
             if (DistanceOfParticles(GetParticleFromUniqueId(LocalThreadParticlesInProximityObject.DNANucleotidesWithFreePrevEndingsFoundInProximity[0]), GetParticleFromUniqueId(LocalThreadParticlesInProximityObject.DNANucleotidesWithFreeNextEndingsFoundInProximity[0])) <= 2.0 && (DistanceOfParticles(GetParticleFromUniqueId(LocalThreadParticlesInProximityObject.DNANucleotidesWithFreePrevEndingsFoundInProximity[1]), GetParticleFromUniqueId(LocalThreadParticlesInProximityObject.DNANucleotidesWithFreeNextEndingsFoundInProximity[1])) <= 2.0))
             {
-                LoggersManagerObject.Log(STREAM("LINK 2 ANY COMPATIBLE CLOSE ENOUGH - " << to_string(GetParticleFromUniqueId(LocalThreadParticlesInProximityObject.DNANucleotidesWithFreePrevEndingsFoundInProximity[0]).GenomeIndex) << " " << to_string(GetParticleFromUniqueId(LocalThreadParticlesInProximityObject.DNANucleotidesWithFreeNextEndingsFoundInProximity[0]).GenomeIndex) << " " << to_string(GetParticleFromUniqueId(LocalThreadParticlesInProximityObject.DNANucleotidesWithFreePrevEndingsFoundInProximity[1]).GenomeIndex) << " " << to_string(GetParticleFromUniqueId(LocalThreadParticlesInProximityObject.DNANucleotidesWithFreeNextEndingsFoundInProximity[1]).GenomeIndex) << " "));
+                DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("LINK 2 ANY COMPATIBLE CLOSE ENOUGH - " << to_string(GetParticleFromUniqueId(LocalThreadParticlesInProximityObject.DNANucleotidesWithFreePrevEndingsFoundInProximity[0]).GenomeIndex) << " " << to_string(GetParticleFromUniqueId(LocalThreadParticlesInProximityObject.DNANucleotidesWithFreeNextEndingsFoundInProximity[0]).GenomeIndex) << " " << to_string(GetParticleFromUniqueId(LocalThreadParticlesInProximityObject.DNANucleotidesWithFreePrevEndingsFoundInProximity[1]).GenomeIndex) << " " << to_string(GetParticleFromUniqueId(LocalThreadParticlesInProximityObject.DNANucleotidesWithFreeNextEndingsFoundInProximity[1]).GenomeIndex) << " "));)
 
                 LinkDNA(&GetParticleFromUniqueId(LocalThreadParticlesInProximityObject.DNANucleotidesWithFreePrevEndingsFoundInProximity[0]), &GetParticleFromUniqueId(LocalThreadParticlesInProximityObject.DNANucleotidesWithFreeNextEndingsFoundInProximity[0]));
                 LinkDNA(&GetParticleFromUniqueId(LocalThreadParticlesInProximityObject.DNANucleotidesWithFreePrevEndingsFoundInProximity[1]), &GetParticleFromUniqueId(LocalThreadParticlesInProximityObject.DNANucleotidesWithFreeNextEndingsFoundInProximity[1]));
@@ -222,7 +228,13 @@ bool CellEngineNucleicAcidsComplexOperations::LinkDNALigaseInChosenPlaceSpecialR
 {
     try
     {
-        LoggersManagerObject.Log(STREAM("LINK 2 REACTION 60"));
+        DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("LINK 2 REACTION 60"));)
+
+        #ifdef SIMULATION_DETAILED_DEBUG_LOG_CHEMICAL_REACTION
+        LoggersManagerObject.Log(STREAM("NucleotidesIndexesChosenForReaction SIZE = " << NucleotidesIndexesChosenForReaction.size()));
+        for (const auto& [NucleotidesIndexesChosenForReactionObjectFirst, NucleotidesIndexesChosenForReactionObjectSecond] : NucleotidesIndexesChosenForReaction)
+            LoggersManagerObject.Log(STREAM("NucleotidesIndexesChosenForReaction = " << to_string(NucleotidesIndexesChosenForReactionObjectFirst) << " " << to_string(NucleotidesIndexesChosenForReactionObjectSecond) << " Particle Type = " << ParticlesKindsManagerObject.GetParticleKind(GetParticleFromUniqueId(NucleotidesIndexesChosenForReactionObjectFirst).ParticleKindId).IdStr));
+        #endif
 
         auto NucleotidesIndexesChosenForReactionCopy(NucleotidesIndexesChosenForReaction);
 
@@ -231,8 +243,8 @@ bool CellEngineNucleicAcidsComplexOperations::LinkDNALigaseInChosenPlaceSpecialR
         Particle* NucleotideObjectForReactionPtr1Inv = &GetParticleFromUniqueId(NucleotidesIndexesChosenForReactionCopy[1].first);
         Particle* NucleotideObjectForReactionPtr1InvPaired = GetParticleFromUniqueId(NucleotidesIndexesChosenForReactionCopy[1].first).PairedNucleotidePtr;
 
-        LoggersManagerObject.Log(STREAM("NUCLEOTIDE 1 GENOME INDEX = " << NucleotideObjectForReactionPtr1->GenomeIndex));
-        LoggersManagerObject.Log(STREAM("NUCLEOTIDE 1INV GENOME INDEX = " << NucleotideObjectForReactionPtr1Inv->GenomeIndex));
+        DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("NUCLEOTIDE 1 GENOME INDEX = " << NucleotideObjectForReactionPtr1->GenomeIndex));)
+        DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("NUCLEOTIDE 1INV GENOME INDEX = " << NucleotideObjectForReactionPtr1Inv->GenomeIndex));)
 
         if ((NucleotideObjectForReactionPtr1Inv->Next == nullptr || NucleotideObjectForReactionPtr1Inv->Prev == nullptr) && (NucleotideObjectForReactionPtr1->Next != nullptr && NucleotideObjectForReactionPtr1->Prev != nullptr))
         {
@@ -241,28 +253,28 @@ bool CellEngineNucleicAcidsComplexOperations::LinkDNALigaseInChosenPlaceSpecialR
             swap(NucleotideObjectForReactionPtr1, NucleotideObjectForReactionPtr1Inv);
             swap(NucleotideObjectForReactionPtr1Paired, NucleotideObjectForReactionPtr1InvPaired);
 
-            LoggersManagerObject.Log(STREAM("NUCLEOTIDE 1 AFTER SWAP GENOME INDEX = " << NucleotideObjectForReactionPtr1->GenomeIndex));
-            LoggersManagerObject.Log(STREAM("NUCLEOTIDE 1INV AFTER SWAP GENOME INDEX = " << NucleotideObjectForReactionPtr1Inv->GenomeIndex));
+            DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("NUCLEOTIDE 1 AFTER SWAP GENOME INDEX = " << NucleotideObjectForReactionPtr1->GenomeIndex));)
+            DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("NUCLEOTIDE 1INV AFTER SWAP GENOME INDEX = " << NucleotideObjectForReactionPtr1Inv->GenomeIndex));)
         }
 
         Particle* NucleotideObjectForReactionPtr2 = get<0>(GetNucleotidesSequence(&Particle::Next, ReactionObject.Reactants[NucleotidesIndexesChosenForReactionCopy[1].second].SequenceStr.length() - 1, GetParticleFromUniqueId(NucleotidesIndexesChosenForReactionCopy[1].first), false, false, [](const Particle*){ return true; }));
         const Particle* NucleotideObjectForReactionPtr2Paired = get<0>(GetNucleotidesSequence(&Particle::Next, ReactionObject.Reactants[NucleotidesIndexesChosenForReactionCopy[1].second].SequenceStr.length() - 1, *GetParticleFromUniqueId(NucleotidesIndexesChosenForReactionCopy[1].first).PairedNucleotidePtr, false, false, [](const Particle*){ return true; }));
 
-        LoggersManagerObject.Log(STREAM("NUCLEOTIDE 1 GENOME INDEX = " << NucleotideObjectForReactionPtr1->GenomeIndex));
-        LoggersManagerObject.Log(STREAM("NUCLEOTIDE 2 GENOME INDEX = " << NucleotideObjectForReactionPtr2->GenomeIndex));
+        DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("NUCLEOTIDE 1 GENOME INDEX = " << NucleotideObjectForReactionPtr1->GenomeIndex));)
+        DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("NUCLEOTIDE 2 GENOME INDEX = " << NucleotideObjectForReactionPtr2->GenomeIndex));)
 
         if (NucleotideObjectForReactionPtr1Paired == nullptr && NucleotideObjectForReactionPtr2Paired != nullptr)
         {
-            LoggersManagerObject.Log(STREAM("CHECKING COMPLEMENTARY C2X1"));
+            DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("CHECKING COMPLEMENTARY C2X1"));)
 
             auto [ParticlePtr1, ParticlePtrPrev1, Counter1, SequenceStr1, SequenceVector1] = GetNucleotidesSequence(&Particle::Next, 32, *NucleotideObjectForReactionPtr1, true, false, [](const Particle* P){ return P->PairedNucleotidePtr == nullptr; });
             auto [ParticlePtr2, ParticlePtrPrev2, Counter2, SequenceStr2, SequenceVector2] = GetNucleotidesSequence(&Particle::Next, 32, *(NucleotideObjectForReactionPtr2Paired->Next), true, false, [](const Particle* P){ return P->PairedNucleotidePtr == nullptr; });
 
-            LoggersManagerObject.Log(STREAM("CHECKING COMPLEMENTARY Sequence1 = [" << SequenceStr1 << "] Sequence2 = [" << SequenceStr2 << "]"));
+            DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("CHECKING COMPLEMENTARY Sequence1 = [" << SequenceStr1 << "] Sequence2 = [" << SequenceStr2 << "]"));)
 
             if (SequenceStr1 == GetPairedSequenceStr(SequenceStr2))
             {
-                LoggersManagerObject.Log(STREAM("LINKING PAIRED " << ParticlePtr1->GenomeIndex << " " << ParticlePtr1->PairedNucleotidePtr->GenomeIndex << " " << ParticlePtrPrev2->GenomeIndex));
+                DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("LINKING PAIRED " << ParticlePtr1->GenomeIndex << " " << ParticlePtr1->PairedNucleotidePtr->GenomeIndex << " " << ParticlePtrPrev2->GenomeIndex));)
 
                 LinkDNA(NucleotideObjectForReactionPtr1, NucleotideObjectForReactionPtr2);
                 LinkDNA(ParticlePtr1->PairedNucleotidePtr, ParticlePtrPrev2);
@@ -272,16 +284,16 @@ bool CellEngineNucleicAcidsComplexOperations::LinkDNALigaseInChosenPlaceSpecialR
         else
         if (NucleotideObjectForReactionPtr1Paired != nullptr && NucleotideObjectForReactionPtr2Paired == nullptr)
         {
-            LoggersManagerObject.Log(STREAM("CHECKING COMPLEMENTARY C2X2"));
+            DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("CHECKING COMPLEMENTARY C2X2"));)
 
             auto [ParticlePtr1, ParticlePtrPrev1, Counter1, SequenceStr1, SequenceVector1] = GetNucleotidesSequence(&Particle::Prev, 32, *NucleotideObjectForReactionPtr1Paired->Prev, true, false, [](const Particle* P){ return P->PairedNucleotidePtr == nullptr; });
             auto [ParticlePtr2, ParticlePtrPrev2, Counter2, SequenceStr2, SequenceVector2] = GetNucleotidesSequence(&Particle::Prev, 32, *(NucleotideObjectForReactionPtr2), true, false, [](const Particle* P){ return P->PairedNucleotidePtr == nullptr; });
 
-            LoggersManagerObject.Log(STREAM("CHECKING COMPLEMENTARY Sequence1 = [" << SequenceStr1 << "] Sequence2 = [" << SequenceStr2 << "]"));
+            DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("CHECKING COMPLEMENTARY Sequence1 = [" << SequenceStr1 << "] Sequence2 = [" << SequenceStr2 << "]"));)
 
             if (SequenceStr1 == GetPairedSequenceStr(SequenceStr2))
             {
-                LoggersManagerObject.Log(STREAM("LINKING PAIRED " << ParticlePtrPrev1->GenomeIndex << " " << ParticlePtr2->GenomeIndex));
+                DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("LINKING PAIRED " << ParticlePtrPrev1->GenomeIndex << " " << ParticlePtr2->GenomeIndex));)
 
                 LinkDNA(NucleotideObjectForReactionPtr1, NucleotideObjectForReactionPtr2);
                 LinkDNA(ParticlePtrPrev1, ParticlePtr2->PairedNucleotidePtr);
@@ -300,20 +312,25 @@ bool CellEngineNucleicAcidsComplexOperations::PolymeraseRNATranscriptionStart(co
 {
     try
     {
-        LoggersManagerObject.Log(STREAM("POLYMERASE RNA TRANSCRIPTION START REACTION"));
+        DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("POLYMERASE RNA TRANSCRIPTION START REACTION"));)
 
         auto LocalParticlesIndexesChosenForReaction(ParticlesIndexesChosenForReaction);
-        for (const auto& ParticleChosenForReactionObject : LocalParticlesIndexesChosenForReaction)
-            LoggersManagerObject.Log(STREAM("ParticleUniqueIdA = " << to_string(ParticleChosenForReactionObject.first) << " " << to_string(ParticleChosenForReactionObject.second) << " Particle Type = " << ParticlesKindsManagerObject.GetParticleKind(GetParticleFromUniqueId(ParticleChosenForReactionObject.first).ParticleKindId).IdStr));
+
+        #ifdef SIMULATION_DETAILED_DEBUG_LOG_CHEMICAL_REACTION
+        for (const auto& [ParticleChosenForReactionObjectFirst, ParticleChosenForReactionObjectSecond] : LocalParticlesIndexesChosenForReaction)
+            LoggersManagerObject.LogUnconditional(STREAM("ParticleUniqueIdA = " << to_string(ParticleChosenForReactionObjectFirst) << " " << to_string(ParticleChosenForReactionObjectSecond) << " Particle Type = " << ParticlesKindsManagerObject.GetParticleKind(GetParticleFromUniqueId(ParticleChosenForReactionObjectFirst).ParticleKindId).IdStr));
+        #endif
 
         ranges::sort(LocalParticlesIndexesChosenForReaction, [](const auto& PK1, const auto& PK2) { return PK1.second < PK2.second; });
 
         if (auto& ParticleObject = GetParticleFromUniqueId(LocalParticlesIndexesChosenForReaction[0].first); LocalThreadParticlesInProximityObject.RNANucleotidesFreeFoundInProximity.empty() == false && ParticleObject.LinkedParticlesPointersList.empty() == true)
         {
-            for (const auto& ParticleChosenForReactionObject : LocalParticlesIndexesChosenForReaction)
-                LoggersManagerObject.Log(STREAM("ParticleUniqueIdB = " << to_string(ParticleChosenForReactionObject.first) << " " << to_string(ParticleChosenForReactionObject.second) << " Particle Type = " << ParticlesKindsManagerObject.GetParticleKind(GetParticleFromUniqueId(ParticleChosenForReactionObject.first).ParticleKindId).IdStr));
+            #ifdef SIMULATION_DETAILED_DEBUG_LOG_CHEMICAL_REACTION
+            for (const auto& [ParticleChosenForReactionObjectFirst, ParticleChosenForReactionObjectSecond] : LocalParticlesIndexesChosenForReaction)
+                LoggersManagerObject.Log(STREAM("ParticleUniqueIdB = " << to_string(ParticleChosenForReactionObjectFirst) << " " << to_string(ParticleChosenForReactionObjectSecond) << " Particle Type = " << ParticlesKindsManagerObject.GetParticleKind(GetParticleFromUniqueId(ParticleChosenForReactionObjectFirst).ParticleKindId).IdStr));
+            #endif
 
-            LoggersManagerObject.Log(STREAM("ParticleUniqueId = " << to_string(LocalParticlesIndexesChosenForReaction[0].first) << " Nucleotide = " << CellEngineUseful::GetLetterFromChainIdForDNAorRNA(ParticleObject.ChainId) << " Nucleotide Index = " << ParticleObject.GenomeIndex));
+            DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("ParticleUniqueId = " << to_string(LocalParticlesIndexesChosenForReaction[0].first) << " Nucleotide = " << CellEngineUseful::GetLetterFromChainIdForDNAorRNA(ParticleObject.ChainId) << " Nucleotide Index = " << ParticleObject.GenomeIndex));)
 
             ParticleObject.AddNewLinkToParticle(&GetParticleFromUniqueId(LocalThreadParticlesInProximityObject.RNANucleotidesFreeFoundInProximity[0]));
             if (FullPromoter == false)
@@ -322,7 +339,7 @@ bool CellEngineNucleicAcidsComplexOperations::PolymeraseRNATranscriptionStart(co
             if (const auto PromoterIter = ParticlesKindsManagerObject.Promoters.find(GetParticleFromUniqueId(NucleotidesIndexesChosenForReaction[0].first).GenomeIndex); PromoterIter != ParticlesKindsManagerObject.Promoters.end())
                 ParticleObject.AddNewLinkToParticle(GoToGenomeIndex(&Particle::Next, PromoterIter->second.StartCodonPosition, 16384, *GetParticleFromUniqueId(NucleotidesIndexesChosenForReaction[0].first).Next));
 
-            SelectMPIorThreadsForMoveParticleNearOtherParticleIfSpaceIsEmptyOrNearSpace(ParticleObject, *ParticleObject.LinkedParticlesPointersList[1], 2, 2, 2, *ParticleObject.LinkedParticlesPointersList[0], ParticleObject, 2, 2, 2);
+            SelectMPIorThreadsForMoveParticleNearOtherParticleIfSpaceIsEmptyOrNearSpace(ParticleObject, *ParticleObject.LinkedParticlesPointersList[1], 2, 2, 1, *ParticleObject.LinkedParticlesPointersList[0], ParticleObject, 2, 1, 2);
 
             return true;
         }
@@ -351,7 +368,7 @@ void CellEngineNucleicAcidsComplexOperations::CheckEndingByHairpin(Particle& Par
             if (ParticlesKindsManagerObject.Terminators.contains(SequenceToCheckEnd.substr(0, Length)))
             {
                 ParticleObject.LinkedParticlesPointersList.clear();
-                LoggersManagerObject.Log(STREAM("DETACHED (BY HAIRPIN) FROM DNA AND RNA AFTER PROCESS OF TRANSCRIPTION"));
+                DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("DETACHED (BY HAIRPIN) FROM DNA AND RNA AFTER PROCESS OF TRANSCRIPTION"));)
                 break;
             }
     }
@@ -366,7 +383,7 @@ void CellEngineNucleicAcidsComplexOperations::CheckEndingByCodonStop(Particle& P
             if (CellEngineUseful::IsIn(SequenceOfLettersToCheckFinishSequence.substr(SequenceOfLettersToCheckFinishSequence.length() - 3, 3), { "UAG", "UAA", "UGA" }))
             {
                 ParticleObject.LinkedParticlesPointersList.clear();
-                LoggersManagerObject.Log(STREAM("DETACHED (BY CODON STOP) FROM DNA AND RNA AFTER PROCESS OF TRANSCRIPTION"));
+                DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("DETACHED (BY CODON STOP) FROM DNA AND RNA AFTER PROCESS OF TRANSCRIPTION"));)
             }
     }
     CATCH("checking ending by codon stop")
@@ -376,30 +393,36 @@ bool CellEngineNucleicAcidsComplexOperations::PolymeraseRNATranscriptionContinue
 {
     try
     {
-        LoggersManagerObject.Log(STREAM("POLYMERASE RNA TRANSCRIPTION CONTINUE REACTION"));
+        DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("POLYMERASE RNA TRANSCRIPTION CONTINUE REACTION"));)
 
         if (ParticlesIndexesChosenForReaction.empty() == false)
         {
-            LoggersManagerObject.Log(STREAM("ParticlesIndexesChosenForReaction SIZE = " << ParticlesIndexesChosenForReaction.size()));
             const auto LocalParticlesIndexesChosenForReaction(ParticlesIndexesChosenForReaction);
-            for (const auto& ParticleChosenForReactionObject : LocalParticlesIndexesChosenForReaction)
-                LoggersManagerObject.Log(STREAM("ParticleUniqueIdA = " << to_string(ParticleChosenForReactionObject.first) << " " << to_string(ParticleChosenForReactionObject.second) << " Particle Type = " << ParticlesKindsManagerObject.GetParticleKind(GetParticleFromUniqueId(ParticleChosenForReactionObject.first).ParticleKindId).IdStr));
+
+            #ifdef SIMULATION_DETAILED_DEBUG_LOG_CHEMICAL_REACTION
+            LoggersManagerObject.Log(STREAM("ParticlesIndexesChosenForReaction SIZE = " << ParticlesIndexesChosenForReaction.size()));
+            for (const auto& [ParticleChosenForReactionObjectFirst, ParticleChosenForReactionObjectSecond] : LocalParticlesIndexesChosenForReaction)
+                LoggersManagerObject.Log(STREAM("ParticleUniqueIdA = " << to_string(ParticleChosenForReactionObjectFirst) << " " << to_string(ParticleChosenForReactionObjectSecond) << " Particle Type = " << ParticlesKindsManagerObject.GetParticleKind(GetParticleFromUniqueId(ParticleChosenForReactionObjectFirst).ParticleKindId).IdStr));
+            #endif
 
             auto& ParticleObject = GetParticleFromUniqueId(ParticlesIndexesChosenForReaction[0].first);
 
+            #ifdef SIMULATION_DETAILED_DEBUG_LOG_CHEMICAL_REACTION
             for (const auto &NucleotideFree : LocalThreadParticlesInProximityObject.RNANucleotidesFullFreeFoundInProximity)
                 LoggersManagerObject.Log(STREAM("FOUND FREE NUCLEOTIDES = " << CellEngineUseful::GetLetterFromChainIdForDNAorRNA(GetParticleFromUniqueId(NucleotideFree).ChainId)));
+            #endif
 
-            LoggersManagerObject.Log(STREAM("Letter to find = " << CellEngineUseful::GetLetterFromChainIdForDNAorRNA(ParticleObject.LinkedParticlesPointersList[1]->ChainId) << " NEXT " << CellEngineUseful::GetLetterFromChainIdForDNAorRNA(ParticleObject.LinkedParticlesPointersList[1]->Next->ChainId) << " Particle Object Index = " << ParticleObject.ParticleUniqueId << " " << ParticlesIndexesChosenForReaction[0].first));
+            DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("Letter to find = " << CellEngineUseful::GetLetterFromChainIdForDNAorRNA(ParticleObject.LinkedParticlesPointersList[1]->ChainId) << " NEXT " << CellEngineUseful::GetLetterFromChainIdForDNAorRNA(ParticleObject.LinkedParticlesPointersList[1]->Next->ChainId) << " Particle Object Index = " << ParticleObject.ParticleUniqueId << " " << ParticlesIndexesChosenForReaction[0].first));)
 
             const auto ChosenNucleotideIterator = ranges::find_if(std::as_const(LocalThreadParticlesInProximityObject.RNANucleotidesFullFreeFoundInProximity), [this, ParticleObject](const UniqueIdUInt64Type &NucleotideParticleUniqueId){ return &GetParticleFromUniqueId(NucleotideParticleUniqueId) != ParticleObject.LinkedParticlesPointersList[0] && CellEngineUseful::IsRNANucleotidePairedForRNAEqual(GetParticleFromUniqueId(NucleotideParticleUniqueId).ParticleKindId, ParticleObject.LinkedParticlesPointersList[1]->ChainId) == true; });
+
             if (ChosenNucleotideIterator != LocalThreadParticlesInProximityObject.RNANucleotidesFullFreeFoundInProximity.end())
             {
                 string SequenceOfLettersToCheckFinishSequence;
 
                 Particle *ChosenNucleotide = &GetParticleFromUniqueId(*ChosenNucleotideIterator);
 
-                LoggersManagerObject.Log(STREAM("Letter to compare = " << CellEngineUseful::GetLetterFromNucleotideForDNAorRNA(ChosenNucleotide->ParticleKindId) << " " << CellEngineUseful::GetLetterFromChainIdForDNAorRNA(ParticleObject.LinkedParticlesPointersList[1]->ChainId) << " NEXT " << CellEngineUseful::GetLetterFromChainIdForDNAorRNA(ParticleObject.LinkedParticlesPointersList[1]->Next->ChainId)));
+                DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("Letter to compare = " << CellEngineUseful::GetLetterFromNucleotideForDNAorRNA(ChosenNucleotide->ParticleKindId) << " " << CellEngineUseful::GetLetterFromChainIdForDNAorRNA(ParticleObject.LinkedParticlesPointersList[1]->ChainId) << " NEXT " << CellEngineUseful::GetLetterFromChainIdForDNAorRNA(ParticleObject.LinkedParticlesPointersList[1]->Next->ChainId)));)
 
                 if (CellEngineConfigDataObject.RNAInOneParticle == false)
                 {
@@ -407,18 +430,19 @@ bool CellEngineNucleicAcidsComplexOperations::PolymeraseRNATranscriptionContinue
                     ParticleObject.LinkedParticlesPointersList[0] = ChosenNucleotide;
                     ParticleObject.LinkedParticlesPointersList[1] = ParticleObject.LinkedParticlesPointersList[1]->Next;
 
-                    SelectMPIorThreadsForMoveParticleNearOtherParticleIfSpaceIsEmptyOrNearSpace(ParticleObject, *ParticleObject.LinkedParticlesPointersList[1], 2, 2, 2, *ChosenNucleotide, ParticleObject, 2, 2, 2);
+                    SelectMPIorThreadsForMoveParticleNearOtherParticleIfSpaceIsEmptyOrNearSpace(ParticleObject, *ParticleObject.LinkedParticlesPointersList[1], 2, 2, 1, *ChosenNucleotide, ParticleObject, 2, 2, 1);
 
                     SequenceOfLettersToCheckFinishSequence = get<3>(GetNucleotidesSequence(&Particle::Prev, MaxLengthOfGene, *(ParticleObject.LinkedParticlesPointersList[1]), true, false, [](const Particle* P){ return true; }));
                 }
                 else
                 {
                     ParticleObject.LinkedParticlesPointersList[0]->SequenceStr += CellEngineUseful::GetLetterFromNucleotideForDNAorRNA(ChosenNucleotide->ParticleKindId);
-                    LoggersManagerObject.Log(STREAM("SequenceStr = " << ParticleObject.LinkedParticlesPointersList[0]->SequenceStr));
+
+                    DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("SequenceStr = " << ParticleObject.LinkedParticlesPointersList[0]->SequenceStr));)
 
                     ParticleObject.LinkedParticlesPointersList[1] = ParticleObject.LinkedParticlesPointersList[1]->Next;
 
-                    SelectMPIorThreadsForMoveParticleNearOtherParticleIfSpaceIsEmptyOrNearSpace(ParticleObject, *ParticleObject.LinkedParticlesPointersList[1], 2, 2, 2, *ParticleObject.LinkedParticlesPointersList[0], *ParticleObject.LinkedParticlesPointersList[1], 2, 2, 2);
+                    SelectMPIorThreadsForMoveParticleNearOtherParticleIfSpaceIsEmptyOrNearSpace(ParticleObject, *ParticleObject.LinkedParticlesPointersList[1], 2, 2, 1, *ParticleObject.LinkedParticlesPointersList[0], *ParticleObject.LinkedParticlesPointersList[1], 2, 2, 1);
 
                     ListOfCentersType Centers;
                     vector<Particle> ParticlesBackup;
@@ -438,7 +462,7 @@ bool CellEngineNucleicAcidsComplexOperations::PolymeraseRNATranscriptionContinue
                 LoggersManagerObject.Log(STREAM("Nucleotide not found - " << LocalThreadParticlesInProximityObject.NucleotidesFreeFoundInProximity.size()));
         }
 
-        LoggersManagerObject.Log(STREAM("END OF POLYMERASE RNA TRANSCRIPTION CONTINUE REACTION"));
+        DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("END OF POLYMERASE RNA TRANSCRIPTION CONTINUE REACTION"));)
     }
     CATCH("executing polymerase continue dna transcription special reaction function")
 
@@ -459,19 +483,23 @@ bool CellEngineNucleicAcidsComplexOperations::RibosomeTranslationStartSpecialRea
 {
     try
     {
-        LoggersManagerObject.Log(STREAM("RIBOSOME TRANSLATION START REACTION"));
+        DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("RIBOSOME TRANSLATION START REACTION"));)
 
         auto LocalParticlesIndexesChosenForReaction(ParticlesIndexesChosenForReaction);
 
+        #ifdef SIMULATION_DETAILED_DEBUG_LOG_CHEMICAL_REACTION
         for (const auto& ParticleChosenForReactionObject : LocalParticlesIndexesChosenForReaction)
             LoggersManagerObject.Log(STREAM("ParticleUniqueId before sort = " << to_string(ParticleChosenForReactionObject.first) << " " << to_string(ParticleChosenForReactionObject.second) << " Particle Type = " << ParticlesKindsManagerObject.GetParticleKind(GetParticleFromUniqueId(ParticleChosenForReactionObject.first).ParticleKindId).IdStr));
+        #endif
 
         ranges::sort(LocalParticlesIndexesChosenForReaction, [](const auto& PK1, const auto& PK2) { return PK1.second < PK2.second; });
 
         if (auto& ParticleObject = GetParticleFromUniqueId(LocalParticlesIndexesChosenForReaction[0].first); ParticleObject.LinkedParticlesPointersList.empty() == true)
         {
+            #ifdef SIMULATION_DETAILED_DEBUG_LOG_CHEMICAL_REACTION
             for (const auto& ParticleChosenForReactionObject : LocalParticlesIndexesChosenForReaction)
                 LoggersManagerObject.Log(STREAM("ParticleUniqueId after sort = " << to_string(ParticleChosenForReactionObject.first) << " " << to_string(ParticleChosenForReactionObject.second) << " Particle Type = " << ParticlesKindsManagerObject.GetParticleKind(GetParticleFromUniqueId(ParticleChosenForReactionObject.first).ParticleKindId).IdStr));
+            #endif
 
             ParticleObject.AddNewLinkToParticle(&GetParticleFromUniqueId(LocalParticlesIndexesChosenForReaction[1].first));
             ParticleObject.AddNewLinkToParticle(&GetParticleFromUniqueId(LocalThreadParticlesInProximityObject.RNANucleotidesFreeFoundInProximity[0]));
@@ -490,12 +518,14 @@ bool CellEngineNucleicAcidsComplexOperations::RibosomeTranslationContinueSpecial
     {
         string SequenceOfLettersToCheckFinishSequence;
 
-        LoggersManagerObject.Log(STREAM("RIBOSOME TRANSLATION CONTINUE REACTION"));
+        DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("RIBOSOME TRANSLATION CONTINUE REACTION"));)
 
-        LoggersManagerObject.Log(STREAM("SIZE OF tRNA charged found = " << LocalThreadParticlesInProximityObject.tRNAChargedFoundInProximity.size()));
+        DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("SIZE OF tRNA charged found = " << LocalThreadParticlesInProximityObject.tRNAChargedFoundInProximity.size()));)
 
+        #ifdef SIMULATION_DETAILED_DEBUG_LOG_CHEMICAL_REACTION
         for (const auto &tRNAChargedFree : LocalThreadParticlesInProximityObject.tRNAChargedFoundInProximity)
             LoggersManagerObject.Log(STREAM("FOUND FREE CHARGED TRNA = " << ParticlesKindsManagerObject.GetParticleKind(GetParticleFromUniqueId(tRNAChargedFree).ParticleKindId).IdStr));
+        #endif
 
         auto& ParticleObject = GetParticleFromUniqueId(ParticlesIndexesChosenForReaction[0].first);
 
@@ -506,7 +536,7 @@ bool CellEngineNucleicAcidsComplexOperations::RibosomeTranslationContinueSpecial
         {
             auto Codon = ParticleObject.LinkedParticlesPointersList[1]->SequenceStr.substr(RNAStartSequence.length() + ParticleObject.LinkedParticlesPointersList[1]->PositionInSequence, 3);
 
-            LoggersManagerObject.Log(STREAM("Codon = " << Codon << " " << ParticleObject.LinkedParticlesPointersList[1]->PositionInSequence));
+            DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("Codon = " << Codon << " " << ParticleObject.LinkedParticlesPointersList[1]->PositionInSequence));)
 
             const auto ChosentRNAChargedIterator = ranges::find_if(LocalThreadParticlesInProximityObject.tRNAChargedFoundInProximity, [this, Codon](const UniqueIdUInt64Type &tRNAParticleUniqueId){ return CellEngineAminoAcidsManagerObject.IstRNAChargedWithAminoAcidForCodon(GetParticleFromUniqueId(tRNAParticleUniqueId).ParticleKindId, Codon); });
 
@@ -514,7 +544,8 @@ bool CellEngineNucleicAcidsComplexOperations::RibosomeTranslationContinueSpecial
             {
                 ParticleObject.LinkedParticlesPointersList[0]->SequenceStr += Codon;
                 ParticleObject.LinkedParticlesPointersList[1]->PositionInSequence += 3;
-                LoggersManagerObject.Log(STREAM("SequenceStr = " << ParticleObject.LinkedParticlesPointersList[0]->SequenceStr));
+
+                DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("SequenceStr = " << ParticleObject.LinkedParticlesPointersList[0]->SequenceStr));)
 
                 SelectMPIorThreadsForMoveParticleNearOtherParticleIfSpaceIsEmptyOrNearSpace(ParticleObject, *ParticleObject.LinkedParticlesPointersList[1], 2, 2, 2, ParticleObject, *ParticleObject.LinkedParticlesPointersList[1], 2, 2, 2);
                 ListOfCentersType Centers;
@@ -523,8 +554,10 @@ bool CellEngineNucleicAcidsComplexOperations::RibosomeTranslationContinueSpecial
 
                 SequenceOfLettersToCheckFinishSequence = ParticleObject.LinkedParticlesPointersList[0]->SequenceStr;
             }
+            #ifdef SIMULATION_DETAILED_DEBUG_LOG_CHEMICAL_REACTION
             else
                 LoggersManagerObject.Log(STREAM("trna not found - " << LocalThreadParticlesInProximityObject.NucleotidesFreeFoundInProximity.size()));
+            #endif
         }
 
         if (SequenceOfLettersToCheckFinishSequence.length() > 0 && SequenceOfLettersToCheckFinishSequence.size() % 3 == 0)
@@ -532,7 +565,7 @@ bool CellEngineNucleicAcidsComplexOperations::RibosomeTranslationContinueSpecial
             {
                 ParticleObject.LinkedParticlesPointersList.clear();
 
-                LoggersManagerObject.Log(STREAM("DETACHED FROM RNA AND PROTEIN AFTER PROCESS OF TRANSLATION"));
+                DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("DETACHED FROM RNA AND PROTEIN AFTER PROCESS OF TRANSLATION"));)
             }
     }
     CATCH("executing ribosome continue dna translation special reaction function")

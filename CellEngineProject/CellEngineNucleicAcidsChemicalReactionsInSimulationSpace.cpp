@@ -50,7 +50,7 @@ tuple<vector<ChainIdUInt16Type>, string> CellEngineNucleicAcidsChemicalReactions
         for (auto &TemplateSequenceNucleotideChar: TemplateSequenceStr)
             TemplateSequenceNucleotideChar = CellEngineUseful::GetLetterFromChainIdForDNAorRNA(CellEngineUseful::GetPairedChainIdForDNAorRNA(CellEngineUseful::GetChainIdFromLetterForDNAorRNA(TemplateSequenceNucleotideChar)));
 
-        for (auto &TemplateSequenceNucleotideChar: TemplateSequenceStr)
+        for (const auto &TemplateSequenceNucleotideChar: TemplateSequenceStr)
             TemplateSequence.emplace_back(CellEngineUseful::GetChainIdFromLetterForDNAorRNA(TemplateSequenceNucleotideChar));
     }
     CATCH("getting nucleotides sequence in both directions")
@@ -101,10 +101,10 @@ bool CellEngineNucleicAcidsChemicalReactionsInSimulationSpace::CompareFitnessOfD
         if (TypeOfComparison == ComparisonType::ByString)
             FoundSequenceNotFit = !(NucleotidesSequenceToCompareString == TemplateSequenceStr);
 
+        #ifdef SIMULATION_DETAILED_DEBUG_LOG_CHEMICAL_REACTION
         if (FoundSequenceNotFit == false)
-        {
-            DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.LogUnconditional(STREAM(terminal_colors_utils::green << "DNA SEQUENCE FOUND FIT" << terminal_colors_utils::white));)
-        }
+            LoggersManagerObject.LogUnconditional(STREAM(terminal_colors_utils::green << "DNA SEQUENCE FOUND FIT" << terminal_colors_utils::white));
+        #endif
 
         if (FoundSequenceNotFit == false)
             if (ParticleKindForReactionObject.SpecialCompareFunction != nullptr)

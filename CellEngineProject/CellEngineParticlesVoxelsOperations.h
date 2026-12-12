@@ -147,15 +147,18 @@ protected:
                     for (SignedInt PosZ = VecZ - AddZ; PosZ < VecZ + AddZ; PosZ++)
                         if (CheckFreeSpaceForParticleMovedByVector(ParticleObject, PosX, PosY, PosZ) == true)
                         {
-                            LoggersManagerObject.Log(STREAM(terminal_colors_utils::green << "FREE SPACE FOUND " << VecX << " " << VecY << " " << VecZ << " " << PosX << " " << PosY << " " << PosZ << terminal_colors_utils::white));
+                            DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM(terminal_colors_utils::green << "FREE SPACE FOUND " << VecX << " " << VecY << " " << VecZ << " " << PosX << " " << PosY << " " << PosZ << terminal_colors_utils::white));)
+
                             MoveParticleByVector(ParticleObject, PosX, PosY, PosZ);
                             FoundFreeSpace = true;
                             goto Outside;
                         }
             Outside:
 
+            #if defined(SIMULATION_DETAILED_DEBUG_LOG_CHEMICAL_REACTION)
             if (FoundFreeSpace == false)
                 LoggersManagerObject.Log(STREAM(terminal_colors_utils::red << "FREE SPACE NOT FOUND " << VecX << " " << VecY << " " << VecZ << " " << terminal_colors_utils::white));
+            #endif
         }
         CATCH("moving particle near other particles")
     }

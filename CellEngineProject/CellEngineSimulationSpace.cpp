@@ -147,19 +147,26 @@ tuple<IndexesChosenForReactionType, bool> CellEngineSimulationSpace::ChooseParti
         {
             auto& ParticleObjectTestedForReaction = GetParticleFromUniqueId(ParticleObjectIndex);
 
-            DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.LogUnconditional(STREAM("ParticleObjectIndex = " << to_string(ParticleObjectIndex) << " ParticleKindId = " << to_string(ParticleObjectTestedForReaction.ParticleKindId) << " X = " << to_string(ParticleObjectTestedForReaction.Center.X) << " Y = " << to_string(ParticleObjectTestedForReaction.Center.Y) << " Z = " << to_string(ParticleObjectTestedForReaction.Center.Z) << "IsDNAorRNA = " << CellEngineUseful::IsDNAorRNA(ParticleObjectTestedForReaction.ParticleKindId)));)
+            DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.LogUnconditional(STREAM("ParticleObjectIndex = " << to_string(ParticleObjectIndex) << " ParticleKindId = " << to_string(ParticleObjectTestedForReaction.ParticleKindId) << " X = " << to_string(ParticleObjectTestedForReaction.Center.X) << " Y = " << to_string(ParticleObjectTestedForReaction.Center.Y) << " Z = " << to_string(ParticleObjectTestedForReaction.Center.Z) << " IsDNAorRNA = " << CellEngineUseful::IsDNAorRNA(ParticleObjectTestedForReaction.ParticleKindId)));)
+
+            UnsignedInt PositionInReactants = 0;
 
             vector<ParticleKindForChemicalReaction>::const_iterator ReactantIterator;
             if (CellEngineUseful::IsDNAorRNA(ParticleObjectTestedForReaction.ParticleKindId) == false)
                 ReactantIterator = ranges::find_if(ReactionObject.Reactants, [&ParticleObjectTestedForReaction](const ParticleKindForChemicalReaction& ParticleKindForReactionObjectParam){ return ParticleKindForReactionObjectParam.ParticleKindId == ParticleObjectTestedForReaction.ParticleKindId && CompareFitnessOfParticle(ParticleKindForReactionObjectParam, ParticleObjectTestedForReaction) == true; });
             else
-                ReactantIterator = ranges::find_if(ReactionObject.Reactants, [&ParticleObjectTestedForReaction, this](const ParticleKindForChemicalReaction& ParticleKindForReactionObjectParam){ return CellEngineUseful::IsDNA(ParticleKindForReactionObjectParam.ParticleKindId) == true && CompareFitnessOfDNASequenceByNucleotidesLoop(ComparisonType::ByVectorLoop, ParticleKindForReactionObjectParam, ParticleObjectTestedForReaction) == true; });
+                for (ReactantIterator = ReactionObject.Reactants.cbegin(); ReactantIterator != ReactionObject.Reactants.cend(); ++ReactantIterator)
+                {
+                    if (ReactantsCounters[PositionInReactants] > 0 && ReactantIterator->ToRemoveInReaction == false)
+                        if (CellEngineUseful::IsDNAorRNA(ReactantIterator->ParticleKindId) == true)
+                            if (CompareFitnessOfDNASequenceByNucleotidesLoop(ComparisonType::ByVectorLoop, *ReactantIterator, ParticleObjectTestedForReaction) == true)
+                            {
+                                NucleotidesIndexesChosenForReaction.emplace_back(ParticleObjectIndex, PositionInReactants);
+                                break;
+                            }
 
-            auto PositionInReactants = distance(ReactionObject.Reactants.cbegin(), ReactantIterator);
-
-            if (CellEngineUseful::IsDNAorRNA(ParticleObjectTestedForReaction.ParticleKindId) == true)
-                if (ReactantIterator != ReactionObject.Reactants.cend() && ReactantsCounters[PositionInReactants] > 0 && ReactantIterator->ToRemoveInReaction == false)
-                    NucleotidesIndexesChosenForReaction.emplace_back(ParticleObjectIndex, PositionInReactants);
+                    PositionInReactants++;
+                }
 
             if (ReactantIterator != ReactionObject.Reactants.cend() && ReactantsCounters[PositionInReactants] > 0 && ReactantIterator->ToRemoveInReaction == true)
                 ParticlesIndexesChosenForReaction.emplace_back(ParticleObjectIndex, PositionInReactants);
