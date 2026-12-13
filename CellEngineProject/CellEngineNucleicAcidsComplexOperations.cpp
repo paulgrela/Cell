@@ -504,7 +504,7 @@ bool CellEngineNucleicAcidsComplexOperations::RibosomeTranslationStartSpecialRea
             ParticleObject.AddNewLinkToParticle(&GetParticleFromUniqueId(LocalParticlesIndexesChosenForReaction[1].first));
             ParticleObject.AddNewLinkToParticle(&GetParticleFromUniqueId(LocalThreadParticlesInProximityObject.RNANucleotidesFreeFoundInProximity[0]));
 
-            SelectMPIorThreadsForMoveParticleNearOtherParticleIfSpaceIsEmptyOrNearSpace(*ParticleObject.LinkedParticlesPointersList[0], ParticleObject, 2, 2, 2, *ParticleObject.LinkedParticlesPointersList[1], ParticleObject, 2, 2, 2);
+            SelectMPIorThreadsForMoveParticleNearOtherParticleIfSpaceIsEmptyOrNearSpace(*ParticleObject.LinkedParticlesPointersList[0], ParticleObject, 2, 2, 1, *ParticleObject.LinkedParticlesPointersList[1], ParticleObject, 2, 2, 1);
         }
     }
     CATCH("executing ribosome start dna translation special reaction function")
@@ -547,7 +547,7 @@ bool CellEngineNucleicAcidsComplexOperations::RibosomeTranslationContinueSpecial
 
                 DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("SequenceStr = " << ParticleObject.LinkedParticlesPointersList[0]->SequenceStr));)
 
-                SelectMPIorThreadsForMoveParticleNearOtherParticleIfSpaceIsEmptyOrNearSpace(ParticleObject, *ParticleObject.LinkedParticlesPointersList[1], 2, 2, 2, ParticleObject, *ParticleObject.LinkedParticlesPointersList[1], 2, 2, 2);
+                SelectMPIorThreadsForMoveParticleNearOtherParticleIfSpaceIsEmptyOrNearSpace(ParticleObject, *ParticleObject.LinkedParticlesPointersList[1], 2, 2, 1, ParticleObject, *ParticleObject.LinkedParticlesPointersList[1], 2, 2, 1);
                 ListOfCentersType Centers;
                 vector<Particle> ParticlesBackup;
                 EraseParticleChosenForReactionAndGetCentersForNewProductsOfReaction(*ChosentRNAChargedIterator, Centers, ParticlesBackup);

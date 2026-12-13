@@ -168,6 +168,8 @@ tuple<IndexesChosenForReactionType, bool> CellEngineSimulationSpace::ChooseParti
                     PositionInReactants++;
                 }
 
+            PositionInReactants = distance(ReactionObject.Reactants.cbegin(), ReactantIterator);
+
             if (ReactantIterator != ReactionObject.Reactants.cend() && ReactantsCounters[PositionInReactants] > 0 && ReactantIterator->ToRemoveInReaction == true)
                 ParticlesIndexesChosenForReaction.emplace_back(ParticleObjectIndex, PositionInReactants);
 
