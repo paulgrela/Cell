@@ -1,0 +1,786 @@
+START MAIN LOGGER_COMMON
+
+DIFFUSION STATISTICS:
+NumberOfParticlesMovedInDiffusion = 0 0 2
+NumberOfParticlesMovedInDiffusionWithinInOneSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTaskRejected = 0 0 2
+NumberOfParticlesMovedInDiffusionSentToAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentToCheckInAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionRejectedByAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionConfirmedAfterSentInAnotherParallelTask = 0 0 2
+CHEMICAL REACTIONS STATISTICS:
+RestoredParticlesInCancelledReactions = 0 0 2
+RemovedParticlesInReactions = 0 0 2
+AddedParticlesInReactions = 0 0 2
+NumberOfCancelledAReactions = 0 0 2
+NumberOfCancelledBReactions = 0 0 2
+NumberOfCancelledReactions = 0 0 2
+NumberOfExecutedReactions = 0 0 2
+ErrorCounter = 0 0 2
+GENERAL STATISTICS:
+NumberOfDNAParticles = 0 0 2
+NumberOfAllParticlesInMPISimulation = 1688892811247622 0 2
+CONSISTENCY OF VOXEL SPACE: particles = 129008 voxels of particles = 1799832 not empty voxels = 1799832 ghost voxels = 0 particles with center different from voxels = 0 ERRORS = 0
+TEST diffusion only, 4 workers                      workers=4 blocks=512 superblock=3^3 particles 129008->129008 mass 148000->148000 G 8->8 | moves 3277376/3726589 reactions 0/0 deferred R(super/serial)=0/0 D(super/serial)=240/0 special=0 migrated=181567 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=49.29 ms/step=52.1 (serial 0.0 ms) fingerprint=268f788654d7f2b1
+  PASS: voxels and particles consistent
+  PASS: number of particles conserved
+  PASS: pointers Prev/Next valid - particles never copied
+  PASS: particles move (MSD > 5 voxels^2 after 30 steps)
+  PASS: big particles (G, extent 35) diffuse in super blocks phases
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 1 (0, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 1 (0,1,0)
+
+THREAD INDEXES = 0 (0, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 3 (1, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 3 (1,1,0)
+
+THREAD INDEXES = 2 (1, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 2 (1,0,0)
+
+NUMBER OF ALL PARTICLES BEFORE SIMULATION = 0
+DIFFUSION STATISTICS:
+NumberOfParticlesMovedInDiffusion = 0 0 2
+NumberOfParticlesMovedInDiffusionWithinInOneSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTaskRejected = 0 0 2
+NumberOfParticlesMovedInDiffusionSentToAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentToCheckInAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionRejectedByAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionConfirmedAfterSentInAnotherParallelTask = 0 0 2
+CHEMICAL REACTIONS STATISTICS:
+RestoredParticlesInCancelledReactions = 90 0 2
+RemovedParticlesInReactions = 24324 0 2
+AddedParticlesInReactions = 21621 0 2
+NumberOfCancelledAReactions = 0 0 2
+NumberOfCancelledBReactions = 45 0 2
+NumberOfCancelledReactions = 45 0 2
+NumberOfExecutedReactions = 15315 0 2
+ErrorCounter = 0 0 2
+GENERAL STATISTICS:
+NumberOfDNAParticles = 0 0 2
+NumberOfAllParticlesInMPISimulation = 0 0 2
+CONSISTENCY OF VOXEL SPACE: particles = 126305 voxels of particles = 2363843 not empty voxels = 2363843 ghost voxels = 0 particles with center different from voxels = 0 ERRORS = 0
+TEST reactions + diffusion, 4 workers               workers=4 blocks=512 superblock=3^3 particles 129008->126305 mass 148000->148000 G 8->8 | moves 3192357/3673966 reactions 15315/15360 deferred R(super/serial)=2453/2440 D(super/serial)=240/0 special=2225 migrated=179073 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=49.73 ms/step=99.4 (serial 378.7 ms) fingerprint=c21957a74dc343c0
+  PASS: voxels and particles consistent (no ghost voxels)
+  PASS: mass conserved by all reactions
+  PASS: number of big particles G conserved (G + A -> G + B)
+  PASS: pointers Prev/Next valid
+  PASS: many reactions executed
+  PASS: reactions with big products / big reactants deferred to super blocks
+  PASS: special / linked reactions executed in serial phase
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 3 (1, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 3 (1,1,0)
+
+THREAD INDEXES = 0 (0, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 2 (1, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 2 (1,0,0)
+
+THREAD INDEXES = 1 (0, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 1 (0,1,0)
+
+NUMBER OF ALL PARTICLES BEFORE SIMULATION = 64
+DIFFUSION STATISTICS:
+NumberOfParticlesMovedInDiffusion = 0 0 2
+NumberOfParticlesMovedInDiffusionWithinInOneSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTaskRejected = 0 0 2
+NumberOfParticlesMovedInDiffusionSentToAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentToCheckInAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionRejectedByAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionConfirmedAfterSentInAnotherParallelTask = 0 0 2
+CHEMICAL REACTIONS STATISTICS:
+RestoredParticlesInCancelledReactions = 32 0 2
+RemovedParticlesInReactions = 12224 0 2
+AddedParticlesInReactions = 10768 0 2
+NumberOfCancelledAReactions = 0 0 2
+NumberOfCancelledBReactions = 16 0 2
+NumberOfCancelledReactions = 16 0 2
+NumberOfExecutedReactions = 7664 0 2
+ErrorCounter = 0 0 2
+GENERAL STATISTICS:
+NumberOfDNAParticles = 0 0 2
+NumberOfAllParticlesInMPISimulation = 64 0 2
+CONSISTENCY OF VOXEL SPACE: particles = 127552 voxels of particles = 2091296 not empty voxels = 2091296 ghost voxels = 0 particles with center different from voxels = 0 ERRORS = 0
+TEST determinism, workers = 1                       workers=1 blocks=512 superblock=3^3 particles 129008->127552 mass 148000->148000 G 8->8 | moves 1615578/1846717 reactions 7664/7680 deferred R(super/serial)=1238/1326 D(super/serial)=120/0 special=1111 migrated=91070 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=25.14 ms/step=171.4 (serial 195.0 ms) fingerprint=a9083f9427499244
+  PASS: consistent and mass conserved
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 3 (1, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 3 (1,1,0)
+
+THREAD INDEXES = 0 (0, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 2 (1, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 2 (1,0,0)
+
+THREAD INDEXES = 1 (0, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 1 (0,1,0)
+
+NUMBER OF ALL PARTICLES BEFORE SIMULATION = 123977
+DIFFUSION STATISTICS:
+NumberOfParticlesMovedInDiffusion = 0 0 2
+NumberOfParticlesMovedInDiffusionWithinInOneSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTaskRejected = 0 0 2
+NumberOfParticlesMovedInDiffusionSentToAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentToCheckInAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionRejectedByAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionConfirmedAfterSentInAnotherParallelTask = 0 0 2
+CHEMICAL REACTIONS STATISTICS:
+RestoredParticlesInCancelledReactions = 32 0 2
+RemovedParticlesInReactions = 12224 0 2
+AddedParticlesInReactions = 10768 0 2
+NumberOfCancelledAReactions = 0 0 2
+NumberOfCancelledBReactions = 16 0 2
+NumberOfCancelledReactions = 16 0 2
+NumberOfExecutedReactions = 7664 0 2
+ErrorCounter = 0 0 2
+GENERAL STATISTICS:
+NumberOfDNAParticles = 0 0 2
+NumberOfAllParticlesInMPISimulation = 123977 0 2
+CONSISTENCY OF VOXEL SPACE: particles = 127552 voxels of particles = 2091296 not empty voxels = 2091296 ghost voxels = 0 particles with center different from voxels = 0 ERRORS = 0
+TEST determinism, workers = 2                       workers=2 blocks=512 superblock=3^3 particles 129008->127552 mass 148000->148000 G 8->8 | moves 1615578/1846717 reactions 7664/7680 deferred R(super/serial)=1238/1326 D(super/serial)=120/0 special=1111 migrated=91070 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=25.14 ms/step=98.4 (serial 204.0 ms) fingerprint=a9083f9427499244
+  PASS: consistent and mass conserved
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 3 (1, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 3 (1,1,0)
+
+THREAD INDEXES = 0 (0, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 2 (1, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 2 (1,0,0)
+
+THREAD INDEXES = 1 (0, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 1 (0,1,0)
+
+NUMBER OF ALL PARTICLES BEFORE SIMULATION = 32
+DIFFUSION STATISTICS:
+NumberOfParticlesMovedInDiffusion = 0 0 2
+NumberOfParticlesMovedInDiffusionWithinInOneSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTaskRejected = 0 0 2
+NumberOfParticlesMovedInDiffusionSentToAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentToCheckInAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionRejectedByAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionConfirmedAfterSentInAnotherParallelTask = 0 0 2
+CHEMICAL REACTIONS STATISTICS:
+RestoredParticlesInCancelledReactions = 32 0 2
+RemovedParticlesInReactions = 12224 0 2
+AddedParticlesInReactions = 10768 0 2
+NumberOfCancelledAReactions = 0 0 2
+NumberOfCancelledBReactions = 16 0 2
+NumberOfCancelledReactions = 16 0 2
+NumberOfExecutedReactions = 7664 0 2
+ErrorCounter = 0 0 2
+GENERAL STATISTICS:
+NumberOfDNAParticles = 0 0 2
+NumberOfAllParticlesInMPISimulation = 32 0 2
+CONSISTENCY OF VOXEL SPACE: particles = 127552 voxels of particles = 2091296 not empty voxels = 2091296 ghost voxels = 0 particles with center different from voxels = 0 ERRORS = 0
+TEST determinism, workers = 3                       workers=3 blocks=512 superblock=3^3 particles 129008->127552 mass 148000->148000 G 8->8 | moves 1615578/1846717 reactions 7664/7680 deferred R(super/serial)=1238/1326 D(super/serial)=120/0 special=1111 migrated=91070 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=25.14 ms/step=102.3 (serial 201.0 ms) fingerprint=a9083f9427499244
+  PASS: consistent and mass conserved
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 3 (1, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 3 (1,1,0)
+
+THREAD INDEXES = 0 (0, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 2 (1, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 2 (1,0,0)
+
+THREAD INDEXES = 1 (0, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 1 (0,1,0)
+
+NUMBER OF ALL PARTICLES BEFORE SIMULATION = 94758895228416
+DIFFUSION STATISTICS:
+NumberOfParticlesMovedInDiffusion = 0 0 2
+NumberOfParticlesMovedInDiffusionWithinInOneSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTaskRejected = 0 0 2
+NumberOfParticlesMovedInDiffusionSentToAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentToCheckInAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionRejectedByAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionConfirmedAfterSentInAnotherParallelTask = 0 0 2
+CHEMICAL REACTIONS STATISTICS:
+RestoredParticlesInCancelledReactions = 32 0 2
+RemovedParticlesInReactions = 12224 0 2
+AddedParticlesInReactions = 10768 0 2
+NumberOfCancelledAReactions = 0 0 2
+NumberOfCancelledBReactions = 16 0 2
+NumberOfCancelledReactions = 16 0 2
+NumberOfExecutedReactions = 7664 0 2
+ErrorCounter = 0 0 2
+GENERAL STATISTICS:
+NumberOfDNAParticles = 0 0 2
+NumberOfAllParticlesInMPISimulation = 94758895228416 0 2
+CONSISTENCY OF VOXEL SPACE: particles = 127552 voxels of particles = 2091296 not empty voxels = 2091296 ghost voxels = 0 particles with center different from voxels = 0 ERRORS = 0
+TEST determinism, workers = 4                       workers=4 blocks=512 superblock=3^3 particles 129008->127552 mass 148000->148000 G 8->8 | moves 1615578/1846717 reactions 7664/7680 deferred R(super/serial)=1238/1326 D(super/serial)=120/0 special=1111 migrated=91070 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=25.14 ms/step=100.8 (serial 200.5 ms) fingerprint=a9083f9427499244
+  PASS: consistent and mass conserved
+  PASS: IDENTICAL RESULT FOR 1, 2, 3 AND 4 THREADS
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 1 (0, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 1 (0,1,0)
+
+THREAD INDEXES = 0 (0, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 3 (1, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 3 (1,1,0)
+
+THREAD INDEXES = 2 (1, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 2 (1,0,0)
+
+NUMBER OF ALL PARTICLES BEFORE SIMULATION = 577
+DIFFUSION STATISTICS:
+NumberOfParticlesMovedInDiffusion = 0 0 2
+NumberOfParticlesMovedInDiffusionWithinInOneSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTaskRejected = 0 0 2
+NumberOfParticlesMovedInDiffusionSentToAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentToCheckInAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionRejectedByAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionConfirmedAfterSentInAnotherParallelTask = 0 0 2
+CHEMICAL REACTIONS STATISTICS:
+RestoredParticlesInCancelledReactions = 10 0 2
+RemovedParticlesInReactions = 4054 0 2
+AddedParticlesInReactions = 3611 0 2
+NumberOfCancelledAReactions = 0 0 2
+NumberOfCancelledBReactions = 5 0 2
+NumberOfCancelledReactions = 5 0 2
+NumberOfExecutedReactions = 2555 0 2
+ErrorCounter = 0 0 2
+GENERAL STATISTICS:
+NumberOfDNAParticles = 0 0 2
+NumberOfAllParticlesInMPISimulation = 577 0 2
+NUMBER OF ALL PARTICLES BEFORE SIMULATION = 577
+DIFFUSION STATISTICS:
+NumberOfParticlesMovedInDiffusion = 0 0 2
+NumberOfParticlesMovedInDiffusionWithinInOneSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTaskRejected = 0 0 2
+NumberOfParticlesMovedInDiffusionSentToAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentToCheckInAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionRejectedByAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionConfirmedAfterSentInAnotherParallelTask = 0 0 2
+CHEMICAL REACTIONS STATISTICS:
+RestoredParticlesInCancelledReactions = 6 0 2
+RemovedParticlesInReactions = 4080 0 2
+AddedParticlesInReactions = 3591 0 2
+NumberOfCancelledAReactions = 0 0 2
+NumberOfCancelledBReactions = 3 0 2
+NumberOfCancelledReactions = 3 0 2
+NumberOfExecutedReactions = 2557 0 2
+ErrorCounter = 0 0 2
+GENERAL STATISTICS:
+NumberOfDNAParticles = 0 0 2
+NumberOfAllParticlesInMPISimulation = 577 0 2
+NUMBER OF ALL PARTICLES BEFORE SIMULATION = 577
+DIFFUSION STATISTICS:
+NumberOfParticlesMovedInDiffusion = 0 0 2
+NumberOfParticlesMovedInDiffusionWithinInOneSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTaskRejected = 0 0 2
+NumberOfParticlesMovedInDiffusionSentToAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentToCheckInAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionRejectedByAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionConfirmedAfterSentInAnotherParallelTask = 0 0 2
+CHEMICAL REACTIONS STATISTICS:
+RestoredParticlesInCancelledReactions = 16 0 2
+RemovedParticlesInReactions = 4090 0 2
+AddedParticlesInReactions = 3566 0 2
+NumberOfCancelledAReactions = 0 0 2
+NumberOfCancelledBReactions = 8 0 2
+NumberOfCancelledReactions = 8 0 2
+NumberOfExecutedReactions = 2552 0 2
+ErrorCounter = 0 0 2
+GENERAL STATISTICS:
+NumberOfDNAParticles = 0 0 2
+NumberOfAllParticlesInMPISimulation = 577 0 2
+CONSISTENCY OF VOXEL SPACE: particles = 127552 voxels of particles = 2091296 not empty voxels = 2091296 ghost voxels = 0 particles with center different from voxels = 0 ERRORS = 0
+TEST 3 runs x 5 steps, particles kept in blocks     workers=2 blocks=512 superblock=3^3 particles 129008->127552 mass 148000->148000 G 8->8 | moves 1615578/1846717 reactions 7664/7680 deferred R(super/serial)=1238/1326 D(super/serial)=120/0 special=1111 migrated=91070 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=25.14 ms/step=104.2 (serial 212.2 ms) fingerprint=a9083f9427499244
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 0 (0, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 3 (1, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 3 (1,1,0)
+
+THREAD INDEXES = 1 (0, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 1 (0,1,0)
+
+THREAD INDEXES = 2 (1, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 2 (1,0,0)
+
+NUMBER OF ALL PARTICLES BEFORE SIMULATION = 65
+DIFFUSION STATISTICS:
+NumberOfParticlesMovedInDiffusion = 0 0 2
+NumberOfParticlesMovedInDiffusionWithinInOneSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTaskRejected = 0 0 2
+NumberOfParticlesMovedInDiffusionSentToAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentToCheckInAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionRejectedByAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionConfirmedAfterSentInAnotherParallelTask = 0 0 2
+CHEMICAL REACTIONS STATISTICS:
+RestoredParticlesInCancelledReactions = 32 0 2
+RemovedParticlesInReactions = 12224 0 2
+AddedParticlesInReactions = 10768 0 2
+NumberOfCancelledAReactions = 0 0 2
+NumberOfCancelledBReactions = 16 0 2
+NumberOfCancelledReactions = 16 0 2
+NumberOfExecutedReactions = 7664 0 2
+ErrorCounter = 0 0 2
+GENERAL STATISTICS:
+NumberOfDNAParticles = 0 0 2
+NumberOfAllParticlesInMPISimulation = 65 0 2
+CONSISTENCY OF VOXEL SPACE: particles = 127552 voxels of particles = 2091296 not empty voxels = 2091296 ghost voxels = 0 particles with center different from voxels = 0 ERRORS = 0
+TEST 1 run x 15 steps                               workers=2 blocks=512 superblock=3^3 particles 129008->127552 mass 148000->148000 G 8->8 | moves 1615578/1846717 reactions 7664/7680 deferred R(super/serial)=1238/1326 D(super/serial)=120/0 special=1111 migrated=91070 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=25.14 ms/step=103.7 (serial 220.1 ms) fingerprint=a9083f9427499244
+  PASS: 3 runs of 5 steps == 1 run of 15 steps (state between runs is continued exactly)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 3 (1, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 3 (1,1,0)
+
+THREAD INDEXES = 2 (1, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 2 (1,0,0)
+
+THREAD INDEXES = 0 (0, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 1 (0, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 1 (0,1,0)
+
+NUMBER OF ALL PARTICLES BEFORE SIMULATION = 32
+DIFFUSION STATISTICS:
+NumberOfParticlesMovedInDiffusion = 0 0 2
+NumberOfParticlesMovedInDiffusionWithinInOneSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTaskRejected = 0 0 2
+NumberOfParticlesMovedInDiffusionSentToAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentToCheckInAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionRejectedByAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionConfirmedAfterSentInAnotherParallelTask = 0 0 2
+CHEMICAL REACTIONS STATISTICS:
+RestoredParticlesInCancelledReactions = 32 0 2
+RemovedParticlesInReactions = 12232 0 2
+AddedParticlesInReactions = 10760 0 2
+NumberOfCancelledAReactions = 0 0 2
+NumberOfCancelledBReactions = 16 0 2
+NumberOfCancelledReactions = 16 0 2
+NumberOfExecutedReactions = 7664 0 2
+ErrorCounter = 0 0 2
+GENERAL STATISTICS:
+NumberOfDNAParticles = 0 0 2
+NumberOfAllParticlesInMPISimulation = 32 0 2
+CONSISTENCY OF VOXEL SPACE: particles = 127536 voxels of particles = 2087441 not empty voxels = 2087441 ghost voxels = 0 particles with center different from voxels = 0 ERRORS = 0
+TEST special reactions in parallel (option false)   workers=4 blocks=512 superblock=3^3 particles 129008->127536 mass 148000->148000 G 8->8 | moves 1613062/1844077 reactions 7664/7680 deferred R(super/serial)=1288/0 D(super/serial)=120/0 special=1108 migrated=90791 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=25.13 ms/step=91.3 (serial 0.0 ms) fingerprint=7a877959a43b9c5e
+  PASS: consistent, mass conserved, links valid
+  PASS: nothing deferred to serial phase
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 3 (1, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 3 (1,1,0)
+
+THREAD INDEXES = 0 (0, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 2 (1, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 2 (1,0,0)
+
+THREAD INDEXES = 1 (0, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 1 (0,1,0)
+
+NUMBER OF ALL PARTICLES BEFORE SIMULATION = 0
+DIFFUSION STATISTICS:
+NumberOfParticlesMovedInDiffusion = 0 0 2
+NumberOfParticlesMovedInDiffusionWithinInOneSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTaskRejected = 0 0 2
+NumberOfParticlesMovedInDiffusionSentToAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentToCheckInAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionRejectedByAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionConfirmedAfterSentInAnotherParallelTask = 0 0 2
+CHEMICAL REACTIONS STATISTICS:
+RestoredParticlesInCancelledReactions = 44 0 2
+RemovedParticlesInReactions = 16250 0 2
+AddedParticlesInReactions = 14404 0 2
+NumberOfCancelledAReactions = 0 0 2
+NumberOfCancelledBReactions = 22 0 2
+NumberOfCancelledReactions = 22 0 2
+NumberOfExecutedReactions = 10218 0 2
+ErrorCounter = 0 0 2
+GENERAL STATISTICS:
+NumberOfDNAParticles = 0 0 2
+NumberOfAllParticlesInMPISimulation = 0 0 2
+CONSISTENCY OF VOXEL SPACE: particles = 127162 voxels of particles = 2177733 not empty voxels = 2177733 ghost voxels = 0 particles with center different from voxels = 0 ERRORS = 0
+TEST speed, 256^3, workers = 1                      workers=1 blocks=512 superblock=3^3 particles 129008->127162 mass 148000->148000 G 8->8 | moves 2144501/2457066 reactions 10218/10240 deferred R(super/serial)=1688/1476 D(super/serial)=160/0 special=1476 migrated=120591 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=33.32 ms/step=171.1 (serial 229.3 ms) fingerprint=e63f5fa7ced653c7
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 3 (1, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 3 (1,1,0)
+
+THREAD INDEXES = 0 (0, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 2 (1, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 2 (1,0,0)
+
+THREAD INDEXES = 1 (0, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 1 (0,1,0)
+
+NUMBER OF ALL PARTICLES BEFORE SIMULATION = 65
+DIFFUSION STATISTICS:
+NumberOfParticlesMovedInDiffusion = 0 0 2
+NumberOfParticlesMovedInDiffusionWithinInOneSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTaskRejected = 0 0 2
+NumberOfParticlesMovedInDiffusionSentToAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentToCheckInAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionRejectedByAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionConfirmedAfterSentInAnotherParallelTask = 0 0 2
+CHEMICAL REACTIONS STATISTICS:
+RestoredParticlesInCancelledReactions = 44 0 2
+RemovedParticlesInReactions = 16250 0 2
+AddedParticlesInReactions = 14404 0 2
+NumberOfCancelledAReactions = 0 0 2
+NumberOfCancelledBReactions = 22 0 2
+NumberOfCancelledReactions = 22 0 2
+NumberOfExecutedReactions = 10218 0 2
+ErrorCounter = 0 0 2
+GENERAL STATISTICS:
+NumberOfDNAParticles = 0 0 2
+NumberOfAllParticlesInMPISimulation = 65 0 2
+CONSISTENCY OF VOXEL SPACE: particles = 127162 voxels of particles = 2177733 not empty voxels = 2177733 ghost voxels = 0 particles with center different from voxels = 0 ERRORS = 0
+TEST speed, 256^3, workers = 2                      workers=2 blocks=512 superblock=3^3 particles 129008->127162 mass 148000->148000 G 8->8 | moves 2144501/2457066 reactions 10218/10240 deferred R(super/serial)=1688/1476 D(super/serial)=160/0 special=1476 migrated=120591 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=33.32 ms/step=101.2 (serial 253.4 ms) fingerprint=e63f5fa7ced653c7
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 3 (1, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 3 (1,1,0)
+
+THREAD INDEXES = 0 (0, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 1 (0, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 1 (0,1,0)
+
+THREAD INDEXES = 2 (1, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 2 (1,0,0)
+
+NUMBER OF ALL PARTICLES BEFORE SIMULATION = 32
+DIFFUSION STATISTICS:
+NumberOfParticlesMovedInDiffusion = 0 0 2
+NumberOfParticlesMovedInDiffusionWithinInOneSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTaskRejected = 0 0 2
+NumberOfParticlesMovedInDiffusionSentToAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentToCheckInAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionRejectedByAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionConfirmedAfterSentInAnotherParallelTask = 0 0 2
+CHEMICAL REACTIONS STATISTICS:
+RestoredParticlesInCancelledReactions = 26 0 2
+RemovedParticlesInReactions = 12188 0 2
+AddedParticlesInReactions = 10813 0 2
+NumberOfCancelledAReactions = 0 0 2
+NumberOfCancelledBReactions = 13 0 2
+NumberOfCancelledReactions = 13 0 2
+NumberOfExecutedReactions = 7667 0 2
+ErrorCounter = 0 0 2
+GENERAL STATISTICS:
+NumberOfDNAParticles = 0 0 2
+NumberOfAllParticlesInMPISimulation = 32 0 2
+CONSISTENCY OF VOXEL SPACE: particles = 127633 voxels of particles = 2075880 not empty voxels = 2075880 ghost voxels = 0 particles with center different from voxels = 0 ERRORS = 0
+TEST block64, workers = 1                           workers=1 blocks=64 superblock=2^3 particles 129008->127633 mass 148000->148000 G 8->8 | moves 1614325/1844706 reactions 7667/7680 deferred R(super/serial)=13/1315 D(super/serial)=0/0 special=1122 migrated=39165 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=25.13 ms/step=189.6 (serial 434.8 ms) fingerprint=4f7ccd6b7e900de5
+  PASS: block64: consistent, mass conserved, links valid
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 3 (1, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 3 (1,1,0)
+
+THREAD INDEXES = 0 (0, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 2 (1, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 2 (1,0,0)
+
+THREAD INDEXES = 1 (0, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 1 (0,1,0)
+
+NUMBER OF ALL PARTICLES BEFORE SIMULATION = 32
+DIFFUSION STATISTICS:
+NumberOfParticlesMovedInDiffusion = 0 0 2
+NumberOfParticlesMovedInDiffusionWithinInOneSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTaskRejected = 0 0 2
+NumberOfParticlesMovedInDiffusionSentToAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentToCheckInAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionRejectedByAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionConfirmedAfterSentInAnotherParallelTask = 0 0 2
+CHEMICAL REACTIONS STATISTICS:
+RestoredParticlesInCancelledReactions = 26 0 2
+RemovedParticlesInReactions = 12188 0 2
+AddedParticlesInReactions = 10813 0 2
+NumberOfCancelledAReactions = 0 0 2
+NumberOfCancelledBReactions = 13 0 2
+NumberOfCancelledReactions = 13 0 2
+NumberOfExecutedReactions = 7667 0 2
+ErrorCounter = 0 0 2
+GENERAL STATISTICS:
+NumberOfDNAParticles = 0 0 2
+NumberOfAllParticlesInMPISimulation = 32 0 2
+CONSISTENCY OF VOXEL SPACE: particles = 127633 voxels of particles = 2075880 not empty voxels = 2075880 ghost voxels = 0 particles with center different from voxels = 0 ERRORS = 0
+TEST block64, workers = 4                           workers=4 blocks=64 superblock=2^3 particles 129008->127633 mass 148000->148000 G 8->8 | moves 1614325/1844706 reactions 7667/7680 deferred R(super/serial)=13/1315 D(super/serial)=0/0 special=1122 migrated=39165 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=25.13 ms/step=124.3 (serial 440.9 ms) fingerprint=4f7ccd6b7e900de5
+  PASS: block64: consistent, mass conserved, links valid
+  PASS: block64: identical result for 1 and 4 threads
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 1 (0, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 1 (0,1,0)
+
+THREAD INDEXES = 0 (0, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 3 (1, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 3 (1,1,0)
+
+THREAD INDEXES = 2 (1, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 2 (1,0,0)
+
+NUMBER OF ALL PARTICLES BEFORE SIMULATION = 32
+DIFFUSION STATISTICS:
+NumberOfParticlesMovedInDiffusion = 0 0 2
+NumberOfParticlesMovedInDiffusionWithinInOneSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTaskRejected = 0 0 2
+NumberOfParticlesMovedInDiffusionSentToAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentToCheckInAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionRejectedByAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionConfirmedAfterSentInAnotherParallelTask = 0 0 2
+CHEMICAL REACTIONS STATISTICS:
+RestoredParticlesInCancelledReactions = 1448 0 2
+RemovedParticlesInReactions = 6889 0 2
+AddedParticlesInReactions = 6290 0 2
+NumberOfCancelledAReactions = 0 0 2
+NumberOfCancelledBReactions = 724 0 2
+NumberOfCancelledReactions = 724 0 2
+NumberOfExecutedReactions = 4393 0 2
+ErrorCounter = 0 0 2
+GENERAL STATISTICS:
+NumberOfDNAParticles = 0 0 2
+NumberOfAllParticlesInMPISimulation = 32 0 2
+CONSISTENCY OF VOXEL SPACE: particles = 60913 voxels of particles = 929450 not empty voxels = 929450 ghost voxels = 0 particles with center different from voxels = 0 ERRORS = 0
+TEST odd, workers = 1                               workers=1 blocks=343 superblock=3^3 particles 61512->60913 mass 70567->70567 G 3->3 | moves 769504/880216 reactions 4393/5145 deferred R(super/serial)=856/966 D(super/serial)=45/0 special=758 migrated=47586 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=24.92 ms/step=81.9 (serial 138.6 ms) fingerprint=2e694ec031e6b142
+  PASS: odd: consistent, mass conserved, links valid
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 3 (1, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 3 (1,1,0)
+
+THREAD INDEXES = 2 (1, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 2 (1,0,0)
+
+THREAD INDEXES = 1 (0, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 1 (0,1,0)
+
+THREAD INDEXES = 0 (0, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+NUMBER OF ALL PARTICLES BEFORE SIMULATION = 49134
+DIFFUSION STATISTICS:
+NumberOfParticlesMovedInDiffusion = 0 0 2
+NumberOfParticlesMovedInDiffusionWithinInOneSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTaskRejected = 0 0 2
+NumberOfParticlesMovedInDiffusionSentToAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentToCheckInAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionRejectedByAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionConfirmedAfterSentInAnotherParallelTask = 0 0 2
+CHEMICAL REACTIONS STATISTICS:
+RestoredParticlesInCancelledReactions = 1448 0 2
+RemovedParticlesInReactions = 6889 0 2
+AddedParticlesInReactions = 6290 0 2
+NumberOfCancelledAReactions = 0 0 2
+NumberOfCancelledBReactions = 724 0 2
+NumberOfCancelledReactions = 724 0 2
+NumberOfExecutedReactions = 4393 0 2
+ErrorCounter = 0 0 2
+GENERAL STATISTICS:
+NumberOfDNAParticles = 0 0 2
+NumberOfAllParticlesInMPISimulation = 49134 0 2
+CONSISTENCY OF VOXEL SPACE: particles = 60913 voxels of particles = 929450 not empty voxels = 929450 ghost voxels = 0 particles with center different from voxels = 0 ERRORS = 0
+TEST odd, workers = 4                               workers=4 blocks=343 superblock=3^3 particles 61512->60913 mass 70567->70567 G 3->3 | moves 769504/880216 reactions 4393/5145 deferred R(super/serial)=856/966 D(super/serial)=45/0 special=758 migrated=47586 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=24.92 ms/step=51.1 (serial 144.4 ms) fingerprint=2e694ec031e6b142
+  PASS: odd: consistent, mass conserved, links valid
+  PASS: odd: identical result for 1 and 4 threads
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 3 (1, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 3 (1,1,0)
+
+THREAD INDEXES = 0 (0, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 2 (1, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 2 (1,0,0)
+
+THREAD INDEXES = 1 (0, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 1 (0,1,0)
+
+TEST IMGUI frame 2 vertices = 5468
+NUMBER OF ALL PARTICLES BEFORE SIMULATION = 34364588049
+DIFFUSION STATISTICS:
+NumberOfParticlesMovedInDiffusion = 0 0 2
+NumberOfParticlesMovedInDiffusionWithinInOneSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTaskRejected = 0 0 2
+NumberOfParticlesMovedInDiffusionSentToAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentToCheckInAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionRejectedByAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionConfirmedAfterSentInAnotherParallelTask = 0 0 2
+CHEMICAL REACTIONS STATISTICS:
+RestoredParticlesInCancelledReactions = 4 0 2
+RemovedParticlesInReactions = 4830 0 2
+AddedParticlesInReactions = 4380 0 2
+NumberOfCancelledAReactions = 0 0 2
+NumberOfCancelledBReactions = 2 0 2
+NumberOfCancelledReactions = 2 0 2
+NumberOfExecutedReactions = 3070 0 2
+ErrorCounter = 0 0 2
+GENERAL STATISTICS:
+NumberOfDNAParticles = 0 0 2
+NumberOfAllParticlesInMPISimulation = 34364588049 0 2
+SIMULATION IN VOXEL SPACE BLOCKS - steps = 6 threads = 4 blocks = 512 (32x32x32) super block = 3^3 blocks
+particles before = 129008 after = 128558 moves tried = 741488 done = 651418 sectors tried = 3072 reactions executed = 3070 migrated = 36583 far migrated = 0 corrected centers = 0
+deferred reactions to super blocks = 448 to serial phase = 588 deferred diffusion to super blocks = 48 to serial phase = 0 steps with super blocks phases = 6 errors = 0
+time of sending = 0.0369697 s simulation = 0.580041 s (serial phases = 0.0824476 s) gathering = 0.0189907 s
+  PASS: click MAKE N STEPS (NEW): one run of 6 steps = outside * inside
+  PASS: after the run particles are back in main container (gather after every run is on by default)
+  PASS: click checkbox: gather after every run switched off
+  PASS: click SEND (NEW): particles in blocks, main container empty
+NUMBER OF ALL PARTICLES BEFORE SIMULATION = 34364588049
+DIFFUSION STATISTICS:
+NumberOfParticlesMovedInDiffusion = 0 0 2
+NumberOfParticlesMovedInDiffusionWithinInOneSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTaskRejected = 0 0 2
+NumberOfParticlesMovedInDiffusionSentToAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentToCheckInAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionRejectedByAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionConfirmedAfterSentInAnotherParallelTask = 0 0 2
+CHEMICAL REACTIONS STATISTICS:
+RestoredParticlesInCancelledReactions = 4 0 2
+RemovedParticlesInReactions = 4838 0 2
+AddedParticlesInReactions = 4373 0 2
+NumberOfCancelledAReactions = 0 0 2
+NumberOfCancelledBReactions = 2 0 2
+NumberOfCancelledReactions = 2 0 2
+NumberOfExecutedReactions = 3070 0 2
+ErrorCounter = 0 0 2
+GENERAL STATISTICS:
+NumberOfDNAParticles = 0 0 2
+NumberOfAllParticlesInMPISimulation = 34364588049 0 2
+SIMULATION IN VOXEL SPACE BLOCKS - steps = 6 threads = 4 blocks = 512 (32x32x32) super block = 3^3 blocks
+particles before = 128558 after = 128093 moves tried = 738618 done = 645938 sectors tried = 3072 reactions executed = 3070 migrated = 36260 far migrated = 0 corrected centers = 0
+deferred reactions to super blocks = 491 to serial phase = 410 deferred diffusion to super blocks = 48 to serial phase = 0 steps with super blocks phases = 6 errors = 0
+time of sending = 4.58e-07 s simulation = 0.587121 s (serial phases = 0.0635873 s) gathering = 0 s
+  PASS: click MAKE N STEPS (NEW) with gather off: 6 steps, particles stay in blocks
+  PASS: click GATHER (NEW): all particles back in main container
+  PASS: click checkbox again: gather after every run switched on (default)
+CONSISTENCY OF VOXEL SPACE: particles = 128093 voxels of particles = 1998703 not empty voxels = 1998703 ghost voxels = 0 particles with center different from voxels = 0 ERRORS = 0
+TEST IMGUI frame after check vertices = 7420
+CONSISTENCY OF VOXEL SPACE: particles = 128093 voxels of particles = 1998703 not empty voxels = 1998703 ghost voxels = 0 particles with center different from voxels = 0 ERRORS = 0
+  PASS: voxels and particles consistent, links valid after the clicks
+ALL TESTS PASSED
+
+real	0m40.012s
+user	0m54.243s
+sys	0m1.699s
+TESTS EXIT 0

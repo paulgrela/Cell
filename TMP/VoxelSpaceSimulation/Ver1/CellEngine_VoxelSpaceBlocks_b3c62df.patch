@@ -1,0 +1,2130 @@
+diff --git a/CellEngineProject/CellEngineChemicalReactionsInBasicSimulationSpace.cpp b/CellEngineProject/CellEngineChemicalReactionsInBasicSimulationSpace.cpp
+index 5a7c19d..5caee0f 100644
+--- a/CellEngineProject/CellEngineChemicalReactionsInBasicSimulationSpace.cpp
++++ b/CellEngineProject/CellEngineChemicalReactionsInBasicSimulationSpace.cpp
+@@ -23,7 +23,9 @@ void CellEngineChemicalReactionsInBasicSimulationSpace::EraseParticleChosenForRe
+ 
+         DEBUG_LOG(LoggersManagerObject.Log(STREAM("Centers - X = " << to_string(ParticleObjectToBeErased.Center.X) << " Y = " << to_string(ParticleObjectToBeErased.Center.Y) << " Z = " << to_string(ParticleObjectToBeErased.Center.Z) << endl));)
+ 
+-        ParticlesBackup.emplace_back(std::move(ParticleObjectToBeErased));
++        // COPY, NOT MOVE: std::move emptied ParticleObjectToBeErased.ListOfVoxels, so RemoveParticle below could not clear the voxels of the erased
++        // reactant and every executed reaction left "ghost voxels" with the unique id of a particle which does not exist any more.
++        ParticlesBackup.emplace_back(ParticleObjectToBeErased);
+ 
+         RemoveParticle(ParticleUniqueIdChosenForReaction, true, false, true);
+ 
+diff --git a/CellEngineProject/CellEngineChemicalReactionsInSimulationSpace.h b/CellEngineProject/CellEngineChemicalReactionsInSimulationSpace.h
+index 50eef9b..c84fcab 100644
+--- a/CellEngineProject/CellEngineChemicalReactionsInSimulationSpace.h
++++ b/CellEngineProject/CellEngineChemicalReactionsInSimulationSpace.h
+@@ -10,6 +10,9 @@ protected:
+     UnsignedInt GenerateCombinationsStateNumber{};
+ protected:
+     virtual void ClearSpaceForParticle(Particle& ParticleObject, bool ClearVoxels) = 0;
++    virtual void RestoreSpaceForParticle(const Particle& ParticleObject)
++    {
++    }
+ public:
+     void RemoveParticle(UniqueIdUInt64Type ParticleUniqueId, bool ClearVoxels, bool CountAllParticlesBool, bool PrintLogs) override;
+ protected:
+diff --git a/CellEngineProject/CellEngineChemicalReactionsInVoxelSimulationSpace.cpp b/CellEngineProject/CellEngineChemicalReactionsInVoxelSimulationSpace.cpp
+index 1b1183c..e43daed 100644
+--- a/CellEngineProject/CellEngineChemicalReactionsInVoxelSimulationSpace.cpp
++++ b/CellEngineProject/CellEngineChemicalReactionsInVoxelSimulationSpace.cpp
+@@ -45,3 +45,12 @@ void CellEngineChemicalReactionsInVoxelSimulationSpace::ClearSpaceForParticle(Pa
+     }
+     CATCH("clearing space for voxel")
+ }
++
++void CellEngineChemicalReactionsInVoxelSimulationSpace::RestoreSpaceForParticle(const Particle& ParticleObject)
++{
++    try
++    {
++        SetAllVoxelsInListOfVoxelsToValue(ParticleObject.ListOfVoxels, ParticleObject.ParticleUniqueId);
++    }
++    CATCH("restoring space for voxel")
++}
+diff --git a/CellEngineProject/CellEngineChemicalReactionsInVoxelSimulationSpace.h b/CellEngineProject/CellEngineChemicalReactionsInVoxelSimulationSpace.h
+index ba42f72..961ddb7 100644
+--- a/CellEngineProject/CellEngineChemicalReactionsInVoxelSimulationSpace.h
++++ b/CellEngineProject/CellEngineChemicalReactionsInVoxelSimulationSpace.h
+@@ -10,6 +10,7 @@ class CellEngineChemicalReactionsInVoxelSimulationSpace : virtual public CellEng
+ {
+ protected:
+     void ClearSpaceForParticle(Particle& ParticleObject, bool ClearVoxels) override;
++    void RestoreSpaceForParticle(const Particle& ParticleObject) override;
+     void MoveParticleNearOtherParticleIfSpaceIsEmptyOrNearSpace(vector<ParticleToBeMovedFromOneSectorToAnotherSector>& ListOfParticlesToChangeSectors, Particle &ParticleObject, const Particle &NewPositionParticleObject, RealType AddX, RealType AddY, RealType AddZ) override;
+     void FindParticlesInProximityInSimulationSpaceForSelectedLocalSpace(MainSetType<UnsignedInt>& FoundParticleUniqueIdes, bool UpdateNucleotides, UnsignedInt StartXPosParam, UnsignedInt StartYPosParam, UnsignedInt StartZPosParam, UnsignedInt SizeXParam, UnsignedInt SizeYParam, UnsignedInt SizeZParam) override;
+ protected:
+diff --git a/CellEngineProject/CellEngineColors.cpp b/CellEngineProject/CellEngineColors.cpp
+index 2e6155c..4e4ee03 100644
+--- a/CellEngineProject/CellEngineColors.cpp
++++ b/CellEngineProject/CellEngineColors.cpp
+@@ -67,6 +67,15 @@ vmath::vec3 CellEngineColors::GetRandomColor()
+ 
+     try
+     {
++        if (CellEngineConfigDataObject.MultiThreaded == true)
++        {
++            // Many worker threads create new particles (products of reactions) at the same time and every new particle gets a random color.
++            // The member generators below are shared, so their use from many threads is a data race - here every thread has its own generator.
++            thread_local std::mt19937_64 ThreadLocalRandomEngineForColors{ std::random_device{}() };
++            thread_local std::uniform_real_distribution<float> ThreadLocalUniformDistributionForColors(0.0f, 1.0f);
++            return vmath::vec3(ThreadLocalUniformDistributionForColors(ThreadLocalRandomEngineForColors), ThreadLocalUniformDistributionForColors(ThreadLocalRandomEngineForColors), ThreadLocalUniformDistributionForColors(ThreadLocalRandomEngineForColors));
++        }
++
+         switch (CellEngineConfigDataObject.RandomColorEngineObject)
+         {
+             case CellEngineConfigData::RandomColorEngineTypes::Rand : ReturnRandomColor = vmath::vec3((float)rand() / static_cast<float>(RAND_MAX), (float)rand() / static_cast<float>(RAND_MAX), (float)rand() / static_cast<float>(RAND_MAX)); break;
+diff --git a/CellEngineProject/CellEngineImGuiMenu.h b/CellEngineProject/CellEngineImGuiMenu.h
+index 5e19ac9..b5dad11 100644
+--- a/CellEngineProject/CellEngineImGuiMenu.h
++++ b/CellEngineProject/CellEngineImGuiMenu.h
+@@ -965,6 +965,17 @@ public:
+ 
+                 ImGui::Text("");
+ 
++                ColorButton(AlignString("MAKE N STEPS IN VOXEL SPACE BLOCKS IN THREADS (NEW)", StringLength).c_str(), Nothing, 0, 0, 0, 6, IDButton, [](float &VariableToChange, const float Step, const float MinValue, const float MaxValue)
++                {
++                    CellEngineDataFileObjectPointer->CellEngineVoxelSimulationSpaceObjectPointer->GenerateNStepsOfSimulationInVoxelSpaceBlocksInThreads(CellEngineConfigDataObject.NumberOfStepsInSimulationOutside, CellEngineConfigDataObject.NumberOfStepsInSimulationInside);
++                });
++                ColorButton(AlignString("CHECK CONSISTENCY OF VOXEL SPACE AND PARTICLES", StringLength).c_str(), Nothing, 0, 0, 0, 6, IDButton, [](float &VariableToChange, const float Step, const float MinValue, const float MaxValue)
++                {
++                    CellEngineDataFileObjectPointer->CellEngineVoxelSimulationSpaceObjectPointer->CheckConsistencyOfVoxelSpaceAndParticles(true);
++                });
++
++                ImGui::Text("");
++
+                 ColorButton(AlignString("CHECK PARTICLES CENTERS", StringLength).c_str(), Nothing, 0, 0, 0, 6, IDButton, [](float &VariableToChange, const float Step, const float MinValue, const float MaxValue)
+                 {
+                     CellEngineDataFileObjectPointer->CellEngineVoxelSimulationSpaceObjectPointer->CheckParticlesCenters(false);
+diff --git a/CellEngineProject/CellEngineParticleUniqueIdGenerator.h b/CellEngineProject/CellEngineParticleUniqueIdGenerator.h
+index f6493f5..ed5dc80 100644
+--- a/CellEngineProject/CellEngineParticleUniqueIdGenerator.h
++++ b/CellEngineProject/CellEngineParticleUniqueIdGenerator.h
+@@ -32,6 +32,12 @@ public:
+         LastIssuedCounter = 0;
+     }
+ 
++    void InitializeWithPrefix(const UniqueIdUInt64Type PrefixParam, const UniqueIdUInt64Type LastIssuedCounterParam) noexcept
++    {
++        Prefix = PrefixParam;
++        LastIssuedCounter = LastIssuedCounterParam;
++    }
++
+     [[nodiscard]] UniqueIdUInt64Type GetNewParticleUniqueId()
+     {
+         if (LastIssuedCounter == LastCounterValue) [[unlikely]]
+diff --git a/CellEngineProject/CellEngineParticlesVoxelsOperations.h b/CellEngineProject/CellEngineParticlesVoxelsOperations.h
+index 55b378b..15cdddf 100644
+--- a/CellEngineProject/CellEngineParticlesVoxelsOperations.h
++++ b/CellEngineProject/CellEngineParticlesVoxelsOperations.h
+@@ -91,9 +91,16 @@ protected:
+     {
+         try
+         {
++            // BOUNDS ARE CHECKED BEFORE THE VOXEL IS READ - so a voxel outside the given bounds is never touched.
++            // It is required by parallel execution (a thread may only read voxels of its own exclusive region given here as bounds).
+             for (const auto& [X, Y, Z] : ListOfVoxels)
+-                if (GetSpaceVoxel(X + VectorX, Y + VectorY, Z + VectorZ) != GetZeroSimulationSpaceVoxel() || !(static_cast<RealType>(X + VectorX) >= SimulationSpaceSectorBoundsObjectParam.StartXPos && static_cast<RealType>(X + VectorX) < SimulationSpaceSectorBoundsObjectParam.StartXPos + SimulationSpaceSectorBoundsObjectParam.SizeX && static_cast<RealType>(Y + VectorY) >= SimulationSpaceSectorBoundsObjectParam.StartYPos && static_cast<RealType>(Y + VectorY) < SimulationSpaceSectorBoundsObjectParam.StartYPos + SimulationSpaceSectorBoundsObjectParam.SizeY && static_cast<RealType>(Z + VectorZ) >= SimulationSpaceSectorBoundsObjectParam.StartZPos && static_cast<RealType>(Z + VectorZ) < SimulationSpaceSectorBoundsObjectParam.StartZPos + SimulationSpaceSectorBoundsObjectParam.SizeZ))
++            {
++                const UnsignedInt TestedPosX = X + VectorX;
++                const UnsignedInt TestedPosY = Y + VectorY;
++                const UnsignedInt TestedPosZ = Z + VectorZ;
++                if (!(static_cast<RealType>(TestedPosX) >= SimulationSpaceSectorBoundsObjectParam.StartXPos && static_cast<RealType>(TestedPosX) < SimulationSpaceSectorBoundsObjectParam.StartXPos + SimulationSpaceSectorBoundsObjectParam.SizeX && static_cast<RealType>(TestedPosY) >= SimulationSpaceSectorBoundsObjectParam.StartYPos && static_cast<RealType>(TestedPosY) < SimulationSpaceSectorBoundsObjectParam.StartYPos + SimulationSpaceSectorBoundsObjectParam.SizeY && static_cast<RealType>(TestedPosZ) >= SimulationSpaceSectorBoundsObjectParam.StartZPos && static_cast<RealType>(TestedPosZ) < SimulationSpaceSectorBoundsObjectParam.StartZPos + SimulationSpaceSectorBoundsObjectParam.SizeZ) || GetSpaceVoxel(TestedPosX, TestedPosY, TestedPosZ) != GetZeroSimulationSpaceVoxel())
+                     return false;
++            }
+         }
+         CATCH("checking free space for list of voxels")
+ 
+@@ -104,12 +111,16 @@ protected:
+     {
+         try
+         {
++            // BOUNDS ARE CHECKED BEFORE THE VOXEL IS READ - for X = 0 and VectorX = -1 the unsigned TestedPosX wraps around to a huge value,
++            // the former order read such a voxel far outside the space before the bounds check rejected it.
+             for (const auto& [X, Y, Z] : ParticleObject.ListOfVoxels)
+             {
+                 const UnsignedInt TestedPosX = X + VectorX;
+                 const UnsignedInt TestedPosY = Y + VectorY;
+                 const UnsignedInt TestedPosZ = Z + VectorZ;
+-                if ((GetSpaceVoxel(TestedPosX, TestedPosY, TestedPosZ) != GetZeroSimulationSpaceVoxel() && GetSpaceVoxel(TestedPosX, TestedPosY, TestedPosZ) != ParticleObject.ParticleUniqueId) || !(TestedPosX >= StartXPosParam && TestedPosX < StartXPosParam + SizeXParam && TestedPosY >= StartYPosParam && TestedPosY < StartYPosParam + SizeYParam && TestedPosZ >= StartZPosParam && TestedPosZ < StartZPosParam + SizeZParam))
++                if (!(TestedPosX >= StartXPosParam && TestedPosX < StartXPosParam + SizeXParam && TestedPosY >= StartYPosParam && TestedPosY < StartYPosParam + SizeYParam && TestedPosZ >= StartZPosParam && TestedPosZ < StartZPosParam + SizeZParam))
++                    return false;
++                if (const SimulationSpaceVoxel VoxelValue = GetSpaceVoxel(TestedPosX, TestedPosY, TestedPosZ); VoxelValue != GetZeroSimulationSpaceVoxel() && VoxelValue != ParticleObject.ParticleUniqueId)
+                     return false;
+             }
+         }
+diff --git a/CellEngineProject/CellEngineRandomDeviceEngine.h b/CellEngineProject/CellEngineRandomDeviceEngine.h
+index a7d173f..03a3587 100644
+--- a/CellEngineProject/CellEngineRandomDeviceEngine.h
++++ b/CellEngineProject/CellEngineRandomDeviceEngine.h
+@@ -20,6 +20,10 @@ public:
+     virtual ~CellEngineRandomDeviceEngine() = default;
+     void RandomGeneratorSetSeedByRandomDevice();
+     void RandomGeneratorSetSeedByTime();
++    void RandomGeneratorSetSeed(const std::uint64_t Seed)
++    {
++        mt64R.seed(Seed);
++    }
+ public:
+     template <template <class T> class U, class T>
+     T GetRandomValue(U<T>& UniformDistributionObject);
+diff --git a/CellEngineProject/CellEngineSimulationParallelTasksExecutionManager.cpp b/CellEngineProject/CellEngineSimulationParallelTasksExecutionManager.cpp
+index 7584abb..0e9e913 100644
+--- a/CellEngineProject/CellEngineSimulationParallelTasksExecutionManager.cpp
++++ b/CellEngineProject/CellEngineSimulationParallelTasksExecutionManager.cpp
+@@ -4,6 +4,9 @@
+ #include <cstddef>
+ #include <algorithm>
+ #include <type_traits>
++#include <numeric>
++#include <random>
++#include <thread>
+ 
+ #include "DateTimeUtils.h"
+ 
+@@ -12,6 +15,8 @@
+ #include "CellEngineSimulationSpace.h"
+ #include "CellEngineParticlesKindsManager.h"
+ #include "CellEngineThreadPinningToRealCPUCore.h"
++#include "CellEngineVoxelSimulationSpace.h"
++#include "CellEngineChemicalReactionsManager.h"
+ #include "CellEngineSimulationParallelTasksExecutionManager.h"
+ 
+ #ifdef USE_OPENGL
+@@ -2451,3 +2456,1448 @@ void CellEngineSimulationParallelTasksExecutionManager::CheckParticlesCenters(co
+     }
+     CATCH("generating n steps simulation for whole cell space in threads")
+ }
++
++////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
++//
++// NEW PARALLEL EXECUTION OF THE VOXEL SPACE WITH STANDARD C++ THREADS (WITHOUT MPI) - "COLORED BLOCKS" (sublattice / checkerboard decomposition)
++//
++// PROBLEM. A particle occupies one or hundreds of voxels joined by walls. Two threads moving or creating particles close to each other could read and write
++// the same voxels (and the same particle objects) at the same time. Copying particles to threads (FirstSendParticlesForThreads / GatherParticlesFromThreads)
++// and exchanging them under mutexes costs a lot, breaks pointers between particles and particles near borders of thread cubes cannot move.
++//
++// SOLUTION - ONE SHARED VOXEL CUBE, NO MUTEX, NO COPY OF ANY PARTICLE:
++// 1. The space is divided into BLOCKS of size B (a multiple of the reaction sector, by default B = sector = 32). A block owns the particles whose center
++//    (center of the bounding box of their voxels) lies in it. Every block has its own map of particles. Particles are moved between maps as nodes
++//    (extract / insert / merge) - never copied - so addresses of particles never change and pointers Prev / Next / PairedNucleotidePtr /
++//    LinkedParticlesPointersList stay valid all the time.
++// 2. Blocks have 8 COLORS: color = (bx & 1) + 2 * (by & 1) + 4 * (bz & 1). Two blocks of the same color are always separated by at least one whole block.
++//    A thread processing a block may read and write only voxels of its EXCLUSIVE REGION = block extended by halo H = B / 2 in every direction. Exclusive
++//    regions of different blocks of the same color are disjoint, so threads processing blocks of one color can never touch the same voxel or particle.
++//    Every test of free space checks the bounds of the exclusive region FIRST and only then reads the voxel.
++// 3. One STEP = 8 PHASES (one color per phase, order of colors changes randomly every step). In a phase all threads take blocks of the current color
++//    from one atomic counter (dynamic load balancing, blocks with most particles first), std::barrier between phases. In the block: one random reaction
++//    in every reaction sector of the block (candidates = particles of the block whose centers lie in the sector), then diffusion of every particle of the
++//    block by a random vector from {-1, 0, 1}^3. A particle is moved at most once in a step, because it belongs to exactly one block.
++// 4. MIGRATION after the phases: the center of a particle moved by at most 1 voxel, so the particle is in its block or in one of the 26 neighbors.
++//    Pass 1 - every block extracts nodes of particles which left it into 27 outboxes, barrier, pass 2 - every block inserts nodes from outboxes of its
++//    neighbors directed to it, barrier. Every outbox is written by one block and read by one block - no lock is needed.
++// 5. WHAT DOES NOT FIT INTO THE EXCLUSIVE REGION OF A BLOCK IS DEFERRED: particles too large for a block (extent > B - 1), sectors with such particles and
++//    reactions whose products are too large go to SUPER BLOCKS phases (k x k x k blocks, halo k * B / 2, again 8 colors), which run only in steps when
++//    there is such work. DNA / RNA, linked particles and reactions with special functions (they walk along chains of nucleotides, which can be long)
++//    react by default in the SERIAL PHASE - one thread in the completion function of a barrier (option NucleicAcidsAndLinkedParticlesReactionsInSerialPhase).
++// 6. DETERMINISM: diffusion vectors come from a counter based hash (seed, step, particle id), the reaction in a sector uses the generator seeded with
++//    (seed, step, sector), products get unique ids from the generator of their block (prefix = block index + 1, never reused), every order is fixed
++//    (sorted ids, fixed order of neighbors). With the same Seed the result is bitwise identical for 1, 2, 64 or 256 threads.
++//
++// WHY ONE BIG VOXEL CUBE AND NOT A SEPARATE PIECE OF MEMORY FOR EVERY THREAD: the coloring already guarantees exclusive access, separate pieces would
++// need halo copies and exchanges of voxels after every phase. WHY MAPS OF BLOCKS AND NOT OF THREADS: blocks are small and many (32768 for 1024^3),
++// so any thread can take any block (load balance), migration is local, deterministic and does not depend on the number of threads.
++//
++////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
++
++constexpr UnsignedInt VoxelSpaceBlocksStageOfFirstSuperBlocksPhase = 8;
++constexpr UnsignedInt VoxelSpaceBlocksStageOfMigrationPass1 = 16;
++constexpr UnsignedInt VoxelSpaceBlocksStageOfMigrationPass2 = 17;
++constexpr UnsignedInt NoSectorInVoxelSpaceBlock = std::numeric_limits<UnsignedInt>::max();
++constexpr UnsignedInt MaximalNumberOfVoxelSpaceBlocks = (UnsignedInt{ 1 } << (64 - NumberOfBitsOfCounterInParticleUniqueIdCreatedInVoxelSpaceBlock)) - 1;
++constexpr UniqueIdUInt64Type MaskOfCounterInParticleUniqueIdCreatedInVoxelSpaceBlock = (UniqueIdUInt64Type{ 1 } << NumberOfBitsOfCounterInParticleUniqueIdCreatedInVoxelSpaceBlock) - 1;
++
++static inline std::uint64_t MixBitsForVoxelSpaceBlocks(std::uint64_t Value)
++{
++    Value += 0x9E3779B97F4A7C15ULL;
++    Value = (Value ^ (Value >> 30)) * 0xBF58476D1CE4E5B9ULL;
++    Value = (Value ^ (Value >> 27)) * 0x94D049BB133111EBULL;
++    return Value ^ (Value >> 31);
++}
++
++static inline std::uint64_t HashForVoxelSpaceBlocks(const std::uint64_t Value1, const std::uint64_t Value2, const std::uint64_t Value3, const std::uint64_t Value4)
++{
++    return MixBitsForVoxelSpaceBlocks(MixBitsForVoxelSpaceBlocks(MixBitsForVoxelSpaceBlocks(MixBitsForVoxelSpaceBlocks(Value1) ^ Value2) ^ Value3) ^ Value4);
++}
++
++static inline void GetBoundingBoxOfListOfVoxels(const ListOfVoxelsType& ListOfVoxels, UnsignedInt& MinX, UnsignedInt& MaxX, UnsignedInt& MinY, UnsignedInt& MaxY, UnsignedInt& MinZ, UnsignedInt& MaxZ)
++{
++    if (ListOfVoxels.empty() == true)
++    {
++        MinX = MaxX = MinY = MaxY = MinZ = MaxZ = 0;
++        return;
++    }
++
++    PositionUInt16Type LocalMinX = ListOfVoxels.front().X, LocalMaxX = LocalMinX, LocalMinY = ListOfVoxels.front().Y, LocalMaxY = LocalMinY, LocalMinZ = ListOfVoxels.front().Z, LocalMaxZ = LocalMinZ;
++    for (const auto& [X, Y, Z] : ListOfVoxels)
++    {
++        LocalMinX = std::min(LocalMinX, X); LocalMaxX = std::max(LocalMaxX, X);
++        LocalMinY = std::min(LocalMinY, Y); LocalMaxY = std::max(LocalMaxY, Y);
++        LocalMinZ = std::min(LocalMinZ, Z); LocalMaxZ = std::max(LocalMaxZ, Z);
++    }
++
++    MinX = LocalMinX; MaxX = LocalMaxX; MinY = LocalMinY; MaxY = LocalMaxY; MinZ = LocalMinZ; MaxZ = LocalMaxZ;
++}
++
++static inline void GetExtentOfListOfVoxels(const ListOfVoxelsType& ListOfVoxels, UnsignedInt& ExtentX, UnsignedInt& ExtentY, UnsignedInt& ExtentZ)
++{
++    if (ListOfVoxels.empty() == true)
++    {
++        ExtentX = ExtentY = ExtentZ = 0;
++        return;
++    }
++
++    UnsignedInt MinX, MaxX, MinY, MaxY, MinZ, MaxZ;
++    GetBoundingBoxOfListOfVoxels(ListOfVoxels, MinX, MaxX, MinY, MaxY, MinZ, MaxZ);
++
++    ExtentX = MaxX - MinX + 1;
++    ExtentY = MaxY - MinY + 1;
++    ExtentZ = MaxZ - MinZ + 1;
++}
++
++static inline void GetExtentOfProductForVoxelSpaceBlocks(const ListOfVoxelsType& ListOfVoxelsOfKind, const bool ProductPlacedInRandomPosition, UnsignedInt& ExtentX, UnsignedInt& ExtentY, UnsignedInt& ExtentZ)
++{
++    // a product placed in random position spreads from the chosen corner to the largest coordinate of the shape of its kind (kinds are normally
++    // normalized to minimal coordinate 0, then it is the extent of the shape)
++    UnsignedInt MinX, MaxX, MinY, MaxY, MinZ, MaxZ;
++    GetBoundingBoxOfListOfVoxels(ListOfVoxelsOfKind, MinX, MaxX, MinY, MaxY, MinZ, MaxZ);
++
++    if (ListOfVoxelsOfKind.empty() == true)
++        ExtentX = ExtentY = ExtentZ = 0;
++    else
++    if (ProductPlacedInRandomPosition == true)
++    {
++        ExtentX = MaxX + 1; ExtentY = MaxY + 1; ExtentZ = MaxZ + 1;
++    }
++    else
++    {
++        ExtentX = MaxX - MinX + 1; ExtentY = MaxY - MinY + 1; ExtentZ = MaxZ - MinZ + 1;
++    }
++}
++
++static inline SimulationSpaceSectorBounds MakeBoundsForVoxelSpaceBlocks(const UnsignedInt StartX, const UnsignedInt StartY, const UnsignedInt StartZ, const UnsignedInt EndX, const UnsignedInt EndY, const UnsignedInt EndZ)
++{
++    // End is exclusive here, in SimulationSpaceSectorBounds EndPos is inclusive (as in GenerateOneRandomReactionForSelectedSpace)
++    SimulationSpaceSectorBounds Bounds{};
++    Bounds.SetParameters(static_cast<RealType>(StartX), static_cast<RealType>(StartY), static_cast<RealType>(StartZ), static_cast<RealType>(EndX > StartX ? EndX - StartX : 0), static_cast<RealType>(EndY > StartY ? EndY - StartY : 0), static_cast<RealType>(EndZ > StartZ ? EndZ - StartZ : 0), static_cast<RealType>(EndX > StartX ? EndX - 1 : StartX), static_cast<RealType>(EndY > StartY ? EndY - 1 : StartY), static_cast<RealType>(EndZ > StartZ ? EndZ - 1 : StartZ));
++    return Bounds;
++}
++
++void VoxelSpaceBlocksBarrierCompletion::operator()() const noexcept
++{
++    Manager->ExecuteCompletionOfStageInVoxelSpaceBlocks();
++}
++
++const VoxelSpaceBlocksRunStatistics& CellEngineSimulationParallelTasksExecutionManager::GetStatisticsOfLastRunInVoxelSpaceBlocks() const
++{
++    static const VoxelSpaceBlocksRunStatistics EmptyStatistics{};
++    return VoxelSpaceBlocksState != nullptr ? VoxelSpaceBlocksState->RunStatistics : EmptyStatistics;
++}
++
++UnsignedInt CellEngineSimulationParallelTasksExecutionManager::GetIndexOfVoxelSpaceBlockForPoint(const vector3_Real32& Point) const
++{
++    const auto& State = *VoxelSpaceBlocksState;
++
++    const auto ToCoordinate = [](const RealType Value){ return Value > 0 ? static_cast<UnsignedInt>(Value) : UnsignedInt{ 0 }; };
++
++    const UnsignedInt BlockXIndex = std::min(ToCoordinate(Point.X) / State.SizeOfBlockX, State.NumberOfBlocksX - 1);
++    const UnsignedInt BlockYIndex = std::min(ToCoordinate(Point.Y) / State.SizeOfBlockY, State.NumberOfBlocksY - 1);
++    const UnsignedInt BlockZIndex = std::min(ToCoordinate(Point.Z) / State.SizeOfBlockZ, State.NumberOfBlocksZ - 1);
++
++    return (BlockXIndex * State.NumberOfBlocksY + BlockYIndex) * State.NumberOfBlocksZ + BlockZIndex;
++}
++
++UnsignedInt CellEngineSimulationParallelTasksExecutionManager::GetIndexOfSectorInVoxelSpaceBlockForPoint(const VoxelSpaceBlockForThreads& Block, const vector3_Real32& Point) const
++{
++    const auto& State = *VoxelSpaceBlocksState;
++
++    if (Point.X < static_cast<RealType>(Block.StartX) || Point.X >= static_cast<RealType>(Block.EndX) || Point.Y < static_cast<RealType>(Block.StartY) || Point.Y >= static_cast<RealType>(Block.EndY) || Point.Z < static_cast<RealType>(Block.StartZ) || Point.Z >= static_cast<RealType>(Block.EndZ))
++        return NoSectorInVoxelSpaceBlock;
++
++    const UnsignedInt SectorXIndex = std::min((static_cast<UnsignedInt>(Point.X) - Block.StartX) / State.SizeOfSectorX, State.NumberOfSectorsInBlockX - 1);
++    const UnsignedInt SectorYIndex = std::min((static_cast<UnsignedInt>(Point.Y) - Block.StartY) / State.SizeOfSectorY, State.NumberOfSectorsInBlockY - 1);
++    const UnsignedInt SectorZIndex = std::min((static_cast<UnsignedInt>(Point.Z) - Block.StartZ) / State.SizeOfSectorZ, State.NumberOfSectorsInBlockZ - 1);
++
++    return (SectorXIndex * State.NumberOfSectorsInBlockY + SectorYIndex) * State.NumberOfSectorsInBlockZ + SectorZIndex;
++}
++
++SimulationSpaceSectorBounds CellEngineSimulationParallelTasksExecutionManager::GetBoundsOfSectorInVoxelSpaceBlock(const VoxelSpaceBlockForThreads& Block, const UnsignedInt SectorIndexInBlock) const
++{
++    const auto& State = *VoxelSpaceBlocksState;
++
++    const UnsignedInt SectorZIndex = SectorIndexInBlock % State.NumberOfSectorsInBlockZ;
++    const UnsignedInt SectorYIndex = (SectorIndexInBlock / State.NumberOfSectorsInBlockZ) % State.NumberOfSectorsInBlockY;
++    const UnsignedInt SectorXIndex = SectorIndexInBlock / (State.NumberOfSectorsInBlockZ * State.NumberOfSectorsInBlockY);
++
++    const UnsignedInt StartX = Block.StartX + SectorXIndex * State.SizeOfSectorX;
++    const UnsignedInt StartY = Block.StartY + SectorYIndex * State.SizeOfSectorY;
++    const UnsignedInt StartZ = Block.StartZ + SectorZIndex * State.SizeOfSectorZ;
++
++    return MakeBoundsForVoxelSpaceBlocks(StartX, StartY, StartZ, std::min(StartX + State.SizeOfSectorX, Block.EndX), std::min(StartY + State.SizeOfSectorY, Block.EndY), std::min(StartZ + State.SizeOfSectorZ, Block.EndZ));
++}
++
++SimulationSpaceSectorBounds CellEngineSimulationParallelTasksExecutionManager::GetAllowedRegionOfVoxelSpaceBlock(const VoxelSpaceBlockForThreads& Block) const
++{
++    const auto& State = *VoxelSpaceBlocksState;
++
++    return MakeBoundsForVoxelSpaceBlocks(Block.StartX > State.HaloOfBlockX ? Block.StartX - State.HaloOfBlockX : 0, Block.StartY > State.HaloOfBlockY ? Block.StartY - State.HaloOfBlockY : 0, Block.StartZ > State.HaloOfBlockZ ? Block.StartZ - State.HaloOfBlockZ : 0, std::min(Block.EndX + State.HaloOfBlockX, State.SizeOfSpace), std::min(Block.EndY + State.HaloOfBlockY, State.SizeOfSpace), std::min(Block.EndZ + State.HaloOfBlockZ, State.SizeOfSpace));
++}
++
++SimulationSpaceSectorBounds CellEngineSimulationParallelTasksExecutionManager::GetAllowedRegionOfVoxelSpaceSuperBlock(const UnsignedInt SuperBlockIndex) const
++{
++    const auto& State = *VoxelSpaceBlocksState;
++
++    // blocks of a super block are sorted by index, so the first has the smallest and the last the largest coordinates
++    const auto& FirstBlock = State.Blocks[State.BlocksOfSuperBlock[SuperBlockIndex].front()];
++    const auto& LastBlock = State.Blocks[State.BlocksOfSuperBlock[SuperBlockIndex].back()];
++
++    return MakeBoundsForVoxelSpaceBlocks(FirstBlock.StartX > State.HaloOfSuperBlockX ? FirstBlock.StartX - State.HaloOfSuperBlockX : 0, FirstBlock.StartY > State.HaloOfSuperBlockY ? FirstBlock.StartY - State.HaloOfSuperBlockY : 0, FirstBlock.StartZ > State.HaloOfSuperBlockZ ? FirstBlock.StartZ - State.HaloOfSuperBlockZ : 0, std::min(LastBlock.EndX + State.HaloOfSuperBlockX, State.SizeOfSpace), std::min(LastBlock.EndY + State.HaloOfSuperBlockY, State.SizeOfSpace), std::min(LastBlock.EndZ + State.HaloOfSuperBlockZ, State.SizeOfSpace));
++}
++
++SimulationSpaceSectorBounds CellEngineSimulationParallelTasksExecutionManager::GetWholeVoxelSpaceAsAllowedRegion() const
++{
++    const UnsignedInt SizeOfSpace = CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension;
++    return MakeBoundsForVoxelSpaceBlocks(0, 0, 0, SizeOfSpace, SizeOfSpace, SizeOfSpace);
++}
++
++std::uint8_t CellEngineSimulationParallelTasksExecutionManager::GetRequiredLevelOfVoxelsExtentInVoxelSpaceBlocks(const UnsignedInt ExtentX, const UnsignedInt ExtentY, const UnsignedInt ExtentZ, const bool ExtentOfNewProduct) const
++{
++    const auto& State = *VoxelSpaceBlocksState;
++
++    const bool ProductPlacedInRandomPosition = (CellEngineConfigDataObject.TypeOfReactionsDeterminedByFindingNewPositionForPlacingNewParticles == CellEngineConfigData::TypesOfReactionsDeterminedByFindingNewPositionForPlacingNewParticles::NewParticlePlacedInNewRandomPosition);
++
++    // Particle (or product placed at the center of a reactant): its center is in the block, its voxels are at most Extent / 2 voxels from the center
++    // and it moves by 1 voxel - so Extent / 2 + 1 <= Halo. Product placed in random position: its corner is anywhere in the sector (inside the block)
++    // and its voxels spread Extent - 1 voxels from the corner - so Extent - 1 <= Halo.
++    const auto Fits = [ExtentOfNewProduct, ProductPlacedInRandomPosition](const UnsignedInt Extent, const UnsignedInt Halo)
++    {
++        return (ExtentOfNewProduct == true && ProductPlacedInRandomPosition == true) ? (Extent <= Halo + 1) : (Extent / 2 + 1 <= Halo);
++    };
++
++    if (Fits(ExtentX, State.HaloOfBlockX) == true && Fits(ExtentY, State.HaloOfBlockY) == true && Fits(ExtentZ, State.HaloOfBlockZ) == true)
++        return VoxelSpaceBlocksLevelOfBlocks;
++    if (Fits(ExtentX, State.HaloOfSuperBlockX) == true && Fits(ExtentY, State.HaloOfSuperBlockY) == true && Fits(ExtentZ, State.HaloOfSuperBlockZ) == true)
++        return VoxelSpaceBlocksLevelOfSuperBlocks;
++
++    return VoxelSpaceBlocksLevelOfSerialPhase;
++}
++
++static inline bool IsParticleNucleicAcidOrLinkedForVoxelSpaceBlocks(const Particle& ParticleObject)
++{
++    return CellEngineUseful::IsDNAorRNA(ParticleObject.ParticleKindId) == true || ParticleObject.Prev != nullptr || ParticleObject.Next != nullptr || ParticleObject.PairedNucleotidePtr != nullptr || ParticleObject.LinkedParticlesPointersList.empty() == false;
++}
++
++std::uint8_t CellEngineSimulationParallelTasksExecutionManager::GetRequiredLevelOfParticleInVoxelSpaceBlocks(const Particle& ParticleObject, const bool ParticleIsCandidateForReaction) const
++{
++    if (ParticleIsCandidateForReaction == true && VoxelSpaceBlocksOptions.NucleicAcidsAndLinkedParticlesReactionsInSerialPhase == true && IsParticleNucleicAcidOrLinkedForVoxelSpaceBlocks(ParticleObject) == true)
++        return VoxelSpaceBlocksLevelOfSerialPhase;
++
++    UnsignedInt ExtentX, ExtentY, ExtentZ;
++    GetExtentOfListOfVoxels(ParticleObject.ListOfVoxels, ExtentX, ExtentY, ExtentZ);
++
++    return GetRequiredLevelOfVoxelsExtentInVoxelSpaceBlocks(ExtentX, ExtentY, ExtentZ, false);
++}
++
++std::uint64_t CellEngineSimulationParallelTasksExecutionManager::GetSeedForSectorOfVoxelSpaceBlock(const VoxelSpaceBlockForThreads& Block, const UnsignedInt SectorIndexInBlock, const std::uint8_t Level) const
++{
++    const auto& State = *VoxelSpaceBlocksState;
++    return HashForVoxelSpaceBlocks(State.Seed, State.GlobalStepCounter, (static_cast<std::uint64_t>(Block.BlockIndex) << 20) ^ SectorIndexInBlock, 0x5EC7000ULL + Level);
++}
++
++std::tuple<SignedInt, SignedInt, SignedInt> CellEngineSimulationParallelTasksExecutionManager::GetDiffusionVectorOfParticleInVoxelSpaceBlocks(const UniqueIdUInt64Type ParticleUniqueId) const
++{
++    const auto& State = *VoxelSpaceBlocksState;
++
++    // counter based random number: the same vector for the same (seed, step, particle) whichever thread moves the particle and whenever it does it
++    const std::uint64_t Direction = HashForVoxelSpaceBlocks(State.Seed, State.GlobalStepCounter, ParticleUniqueId, 0xD1FF0510ULL) % 27;
++
++    return { static_cast<SignedInt>(Direction % 3) - 1, static_cast<SignedInt>((Direction / 3) % 3) - 1, static_cast<SignedInt>(Direction / 9) - 1 };
++}
++
++void CellEngineSimulationParallelTasksExecutionManager::DeferReactionOfSectorOfVoxelSpaceBlock(VoxelSpaceBlockForThreads& Block, const UnsignedInt SectorIndexInBlock, const UnsignedInt ReactionIdNum, const std::uint8_t RequiredLevel, VoxelSpaceBlocksWorkerData& WorkerData)
++{
++    auto& State = *VoxelSpaceBlocksState;
++
++    if (RequiredLevel <= VoxelSpaceBlocksLevelOfSuperBlocks)
++    {
++        Block.DeferredReactions[0].emplace_back(DeferredReactionInVoxelSpaceBlockSector{ .SectorIndexInBlock = SectorIndexInBlock, .ReactionIdNum = ReactionIdNum });
++        if (State.WorkForSuperBlocksExists.load(std::memory_order_relaxed) == false)
++            State.WorkForSuperBlocksExists.store(true, std::memory_order_relaxed);
++        WorkerData.ReactionsDeferredToSuperBlocks++;
++    }
++    else
++    {
++        Block.DeferredReactions[1].emplace_back(DeferredReactionInVoxelSpaceBlockSector{ .SectorIndexInBlock = SectorIndexInBlock, .ReactionIdNum = ReactionIdNum });
++        if (State.WorkForSerialPhaseExists.load(std::memory_order_relaxed) == false)
++            State.WorkForSerialPhaseExists.store(true, std::memory_order_relaxed);
++        WorkerData.ReactionsDeferredToSerialPhase++;
++    }
++}
++
++void CellEngineSimulationParallelTasksExecutionManager::DeferDiffusionOfParticleOfVoxelSpaceBlock(VoxelSpaceBlockForThreads& Block, const UniqueIdUInt64Type ParticleUniqueId, const std::uint8_t RequiredLevel, VoxelSpaceBlocksWorkerData& WorkerData)
++{
++    auto& State = *VoxelSpaceBlocksState;
++
++    if (RequiredLevel <= VoxelSpaceBlocksLevelOfSuperBlocks)
++    {
++        Block.DeferredDiffusion[0].emplace_back(ParticleUniqueId);
++        if (State.WorkForSuperBlocksExists.load(std::memory_order_relaxed) == false)
++            State.WorkForSuperBlocksExists.store(true, std::memory_order_relaxed);
++        WorkerData.DiffusionDeferredToSuperBlocks++;
++    }
++    else
++    {
++        Block.DeferredDiffusion[1].emplace_back(ParticleUniqueId);
++        if (State.WorkForSerialPhaseExists.load(std::memory_order_relaxed) == false)
++            State.WorkForSerialPhaseExists.store(true, std::memory_order_relaxed);
++        WorkerData.DiffusionDeferredToSerialPhase++;
++    }
++}
++
++void CellEngineSimulationParallelTasksExecutionManager::BeginProcessingOfVoxelSpaceBlock(CellEngineVoxelSimulationSpace& WorkerSimulationSpace, VoxelSpaceBlockForThreads& Block, const SimulationSpaceSectorBounds& AllowedRegion)
++{
++    // O(1): the map of particles of the block and its generator of unique ids are swapped into the simulation space object of the worker, so its
++    // GetParticles(), GetParticleFromUniqueId(), AddNewParticle(), GetNewFreeParticleUniqueId() and GetBoundsForThreadSector() work on the block
++    // and the whole existing code of chemical reactions works without any change
++    std::swap(WorkerSimulationSpace.ParticlesForThreads, Block.Particles);
++    std::swap(WorkerSimulationSpace.ParticleUniqueIdGenerator, Block.ParticleUniqueIdGenerator);
++    WorkerSimulationSpace.SetProcessingOfVoxelSpaceBlock(true, AllowedRegion);
++}
++
++void CellEngineSimulationParallelTasksExecutionManager::EndProcessingOfVoxelSpaceBlock(CellEngineVoxelSimulationSpace& WorkerSimulationSpace, VoxelSpaceBlockForThreads& Block)
++{
++    WorkerSimulationSpace.SetProcessingOfVoxelSpaceBlock(false, GetWholeVoxelSpaceAsAllowedRegion());
++    std::swap(WorkerSimulationSpace.ParticleUniqueIdGenerator, Block.ParticleUniqueIdGenerator);
++    std::swap(WorkerSimulationSpace.ParticlesForThreads, Block.Particles);
++}
++
++void CellEngineSimulationParallelTasksExecutionManager::CollectParticlesOfSectorOfVoxelSpaceBlock(const ParticlesDetailedContainer<Particle>& ParticlesOfBlock, const VoxelSpaceBlockForThreads& Block, const UnsignedInt SectorIndexInBlock, std::vector<UniqueIdUInt64Type>& ParticlesInSector) const
++{
++    ParticlesInSector.clear();
++
++    for (const auto& [ParticleUniqueId, ParticleObject] : ParticlesOfBlock)
++        if (ParticleUniqueId != 0 && ParticleUniqueId == ParticleObject.ParticleUniqueId && ParticleObject.ListOfVoxels.empty() == false)
++            if (GetIndexOfSectorInVoxelSpaceBlockForPoint(Block, ParticleObject.Center) == SectorIndexInBlock)
++                ParticlesInSector.emplace_back(ParticleUniqueId);
++
++    std::ranges::sort(ParticlesInSector);
++}
++
++void CellEngineSimulationParallelTasksExecutionManager::ProcessVoxelSpaceBlockInBlocksPhase(CellEngineVoxelSimulationSpace& WorkerSimulationSpace, VoxelSpaceBlockForThreads& Block, VoxelSpaceBlocksWorkerData& WorkerData)
++{
++    auto& State = *VoxelSpaceBlocksState;
++
++    for (auto& DeferredReactionsList : Block.DeferredReactions)
++        DeferredReactionsList.clear();
++    for (auto& DeferredDiffusionList : Block.DeferredDiffusion)
++        DeferredDiffusionList.clear();
++
++    if (Block.Particles.empty() == true)
++        return;
++
++    WorkerData.ProcessedBlocks++;
++
++    const bool ReactionsInSimulation = (CellEngineConfigDataObject.TypeOfSimulation != CellEngineConfigData::TypesOfSimulation::OnlyDiffusion);
++    const bool DiffusionInSimulation = (CellEngineConfigDataObject.TypeOfSimulation != CellEngineConfigData::TypesOfSimulation::OnlyReactions);
++    const bool NucleicAcidsInSerialPhase = VoxelSpaceBlocksOptions.NucleicAcidsAndLinkedParticlesReactionsInSerialPhase;
++    const UnsignedInt NumberOfSectorsInBlock = State.NumberOfSectorsInBlockX * State.NumberOfSectorsInBlockY * State.NumberOfSectorsInBlockZ;
++
++    BeginProcessingOfVoxelSpaceBlock(WorkerSimulationSpace, Block, GetAllowedRegionOfVoxelSpaceBlock(Block));
++
++    auto& ParticlesOfBlock = WorkerSimulationSpace.ParticlesForThreads;
++
++    for (UnsignedInt SectorIndex = 0; SectorIndex < NumberOfSectorsInBlock; SectorIndex++)
++    {
++        WorkerData.ParticlesInSectorsOfBlock[SectorIndex].clear();
++        WorkerData.RequiredLevelOfSectorsOfBlock[SectorIndex] = VoxelSpaceBlocksLevelOfBlocks;
++    }
++    WorkerData.ParticlesToDiffuse.clear();
++
++    // ONE PASS over particles of the block: sector of every particle, level required by its size (and links), list of particles to diffuse
++    for (auto& [ParticleUniqueId, ParticleObject] : ParticlesOfBlock)
++        if (ParticleUniqueId != 0 && ParticleUniqueId == ParticleObject.ParticleUniqueId && ParticleObject.ListOfVoxels.empty() == false)
++        {
++            UnsignedInt MinX, MaxX, MinY, MaxY, MinZ, MaxZ;
++            GetBoundingBoxOfListOfVoxels(ParticleObject.ListOfVoxels, MinX, MaxX, MinY, MaxY, MinZ, MaxZ);
++
++            // SAFETY: the exclusive region is valid only for particles whose voxels lie around a center inside the block. If some code changed voxels
++            // of a particle without its center, the center is corrected here and a particle outside the block is left to the serial phase.
++            const vector3_Real32 CenterOfVoxels{ .X = static_cast<RealType>(MinX + (MaxX - MinX) / 2), .Y = static_cast<RealType>(MinY + (MaxY - MinY) / 2), .Z = static_cast<RealType>(MinZ + (MaxZ - MinZ) / 2) };
++            if ((CenterOfVoxels == ParticleObject.Center) == false)
++            {
++                ParticleObject.Center = CenterOfVoxels;
++                WorkerData.CentersCorrected++;
++            }
++
++            const bool CenterInBlock = (MinX + (MaxX - MinX) / 2 >= Block.StartX && MinX + (MaxX - MinX) / 2 < Block.EndX && MinY + (MaxY - MinY) / 2 >= Block.StartY && MinY + (MaxY - MinY) / 2 < Block.EndY && MinZ + (MaxZ - MinZ) / 2 >= Block.StartZ && MinZ + (MaxZ - MinZ) / 2 < Block.EndZ);
++            const std::uint8_t RequiredLevelOfExtent = (CenterInBlock == true ? GetRequiredLevelOfVoxelsExtentInVoxelSpaceBlocks(MaxX - MinX + 1, MaxY - MinY + 1, MaxZ - MinZ + 1, false) : VoxelSpaceBlocksLevelOfSerialPhase);
++
++            if (ReactionsInSimulation == true)
++                if (const UnsignedInt SectorIndex = GetIndexOfSectorInVoxelSpaceBlockForPoint(Block, ParticleObject.Center); SectorIndex != NoSectorInVoxelSpaceBlock)
++                {
++                    WorkerData.ParticlesInSectorsOfBlock[SectorIndex].emplace_back(ParticleUniqueId);
++                    const std::uint8_t RequiredLevelForReaction = (NucleicAcidsInSerialPhase == true && IsParticleNucleicAcidOrLinkedForVoxelSpaceBlocks(ParticleObject) == true) ? VoxelSpaceBlocksLevelOfSerialPhase : RequiredLevelOfExtent;
++                    WorkerData.RequiredLevelOfSectorsOfBlock[SectorIndex] = std::max(WorkerData.RequiredLevelOfSectorsOfBlock[SectorIndex], RequiredLevelForReaction);
++                }
++
++            if (DiffusionInSimulation == true && CellEngineUseful::IsDNA(ParticleObject.ParticleKindId) == false)
++                WorkerData.ParticlesToDiffuse.emplace_back(ParticleUniqueId, RequiredLevelOfExtent);
++        }
++
++    // CHEMICAL REACTIONS - one random reaction in every sector of the block (as GenerateOneRandomReactionForSelectedSpace for every sector)
++    if (ReactionsInSimulation == true)
++        for (UnsignedInt SectorIndex = 0; SectorIndex < NumberOfSectorsInBlock; SectorIndex++)
++        {
++            auto& ParticlesInSector = WorkerData.ParticlesInSectorsOfBlock[SectorIndex];
++
++            // a reaction in a former sector erases only its own reactants, but a special reaction function might erase other particles of the block
++            std::erase_if(ParticlesInSector, [&ParticlesOfBlock](const UniqueIdUInt64Type ParticleUniqueId){ return ParticlesOfBlock.contains(ParticleUniqueId) == false; });
++            if (ParticlesInSector.empty() == true)
++                continue;
++
++            std::ranges::sort(ParticlesInSector);
++
++            WorkerData.ReactionSectorsTried++;
++
++            if (WorkerData.RequiredLevelOfSectorsOfBlock[SectorIndex] > VoxelSpaceBlocksLevelOfBlocks)
++            {
++                DeferReactionOfSectorOfVoxelSpaceBlock(Block, SectorIndex, NoChosenReactionInVoxelSpaceBlockSector, WorkerData.RequiredLevelOfSectorsOfBlock[SectorIndex], WorkerData);
++                continue;
++            }
++
++            WorkerSimulationSpace.RandomGeneratorSetSeed(GetSeedForSectorOfVoxelSpaceBlock(Block, SectorIndex, VoxelSpaceBlocksLevelOfBlocks));
++
++            UnsignedInt ChosenReactionIdNum = NoChosenReactionInVoxelSpaceBlockSector;
++            std::uint8_t RequiredLevelOfChosenReaction = VoxelSpaceBlocksLevelOfBlocks;
++
++            const auto Result = WorkerSimulationSpace.GenerateOneRandomReactionForVoxelSpaceBlockSector(ParticlesInSector, GetBoundsOfSectorInVoxelSpaceBlock(Block, SectorIndex), &State.RequiredLevelOfReactionAtPosition, VoxelSpaceBlocksLevelOfBlocks, ChosenReactionIdNum, RequiredLevelOfChosenReaction);
++
++            if (Result == ResultOfReactionInVoxelSpaceBlockSector::ReactionDeferredToHigherLevel)
++                DeferReactionOfSectorOfVoxelSpaceBlock(Block, SectorIndex, ChosenReactionIdNum, RequiredLevelOfChosenReaction, WorkerData);
++            else
++            if (Result == ResultOfReactionInVoxelSpaceBlockSector::ReactionExecuted)
++                WorkerData.ReactionsExecuted++;
++        }
++
++    // DIFFUSION - every particle of the block (existing at the beginning of the step) by a random vector from {-1, 0, 1}^3, in order of unique ids
++    if (DiffusionInSimulation == true)
++    {
++        std::ranges::sort(WorkerData.ParticlesToDiffuse);
++
++        for (const auto& [ParticleUniqueId, RequiredLevel] : WorkerData.ParticlesToDiffuse)
++        {
++            const auto ParticleIterator = ParticlesOfBlock.find(ParticleUniqueId);
++            if (ParticleIterator == ParticlesOfBlock.end())
++                continue;
++
++            if (RequiredLevel > VoxelSpaceBlocksLevelOfBlocks)
++            {
++                DeferDiffusionOfParticleOfVoxelSpaceBlock(Block, ParticleUniqueId, RequiredLevel, WorkerData);
++                continue;
++            }
++
++            const auto [VectorX, VectorY, VectorZ] = GetDiffusionVectorOfParticleInVoxelSpaceBlocks(ParticleUniqueId);
++            if (VectorX == 0 && VectorY == 0 && VectorZ == 0)
++                continue;
++
++            WorkerData.DiffusionMovesTried++;
++            if (WorkerSimulationSpace.MoveParticleByVectorInsideAllowedRegionOfVoxelSpaceBlock(ParticleIterator->second, VectorX, VectorY, VectorZ) == true)
++                WorkerData.DiffusionMovesDone++;
++        }
++    }
++
++    EndProcessingOfVoxelSpaceBlock(WorkerSimulationSpace, Block);
++}
++
++void CellEngineSimulationParallelTasksExecutionManager::ProcessDeferredWorkOfVoxelSpaceBlock(CellEngineVoxelSimulationSpace& WorkerSimulationSpace, VoxelSpaceBlockForThreads& Block, const std::uint8_t CurrentLevel, VoxelSpaceBlocksWorkerData& WorkerData)
++{
++    // the block is already swapped into WorkerSimulationSpace (BeginProcessingOfVoxelSpaceBlock) with the exclusive region of the current level
++    auto& State = *VoxelSpaceBlocksState;
++    auto& ParticlesOfBlock = WorkerSimulationSpace.ParticlesForThreads;
++    const UnsignedInt ListIndex = (CurrentLevel == VoxelSpaceBlocksLevelOfSuperBlocks ? 0 : 1);
++    const bool SuperBlocksLevel = (CurrentLevel == VoxelSpaceBlocksLevelOfSuperBlocks);
++
++    // in the super blocks level new items may be added only to list [1] (serial phase), so the iteration over list [0] by index is safe
++    for (UnsignedInt ItemIndex = 0; ItemIndex < Block.DeferredReactions[ListIndex].size(); ItemIndex++)
++    {
++        const DeferredReactionInVoxelSpaceBlockSector DeferredReaction = Block.DeferredReactions[ListIndex][ItemIndex];
++
++        auto& ParticlesInSector = WorkerData.ParticlesInDeferredSector;
++        CollectParticlesOfSectorOfVoxelSpaceBlock(ParticlesOfBlock, Block, DeferredReaction.SectorIndexInBlock, ParticlesInSector);
++        if (ParticlesInSector.empty() == true)
++            continue;
++
++        if (SuperBlocksLevel == true)
++        {
++            std::uint8_t RequiredLevelOfSector = VoxelSpaceBlocksLevelOfBlocks;
++            for (const auto ParticleUniqueId : ParticlesInSector)
++                RequiredLevelOfSector = std::max(RequiredLevelOfSector, GetRequiredLevelOfParticleInVoxelSpaceBlocks(ParticlesOfBlock.find(ParticleUniqueId)->second, true));
++
++            bool ChosenReactionRequiresSerialPhase = false;
++            if (DeferredReaction.ReactionIdNum != NoChosenReactionInVoxelSpaceBlockSector)
++                if (const auto ReactionIter = ChemicalReactionsManagerObject.ChemicalReactionsPosFromId.find(DeferredReaction.ReactionIdNum); ReactionIter != ChemicalReactionsManagerObject.ChemicalReactionsPosFromId.end() && ReactionIter->second < State.RequiredLevelOfReactionAtPosition.size())
++                    ChosenReactionRequiresSerialPhase = (State.RequiredLevelOfReactionAtPosition[ReactionIter->second] > VoxelSpaceBlocksLevelOfSuperBlocks);
++
++            if (RequiredLevelOfSector > VoxelSpaceBlocksLevelOfSuperBlocks || ChosenReactionRequiresSerialPhase == true)
++            {
++                DeferReactionOfSectorOfVoxelSpaceBlock(Block, DeferredReaction.SectorIndexInBlock, DeferredReaction.ReactionIdNum, VoxelSpaceBlocksLevelOfSerialPhase, WorkerData);
++                continue;
++            }
++        }
++
++        WorkerSimulationSpace.RandomGeneratorSetSeed(GetSeedForSectorOfVoxelSpaceBlock(Block, DeferredReaction.SectorIndexInBlock, CurrentLevel));
++
++        const SimulationSpaceSectorBounds SectorBounds = GetBoundsOfSectorInVoxelSpaceBlock(Block, DeferredReaction.SectorIndexInBlock);
++
++        if (DeferredReaction.ReactionIdNum == NoChosenReactionInVoxelSpaceBlockSector)
++        {
++            UnsignedInt ChosenReactionIdNum = NoChosenReactionInVoxelSpaceBlockSector;
++            std::uint8_t RequiredLevelOfChosenReaction = CurrentLevel;
++
++            const auto Result = WorkerSimulationSpace.GenerateOneRandomReactionForVoxelSpaceBlockSector(ParticlesInSector, SectorBounds, SuperBlocksLevel == true ? &State.RequiredLevelOfReactionAtPosition : nullptr, CurrentLevel, ChosenReactionIdNum, RequiredLevelOfChosenReaction);
++
++            if (Result == ResultOfReactionInVoxelSpaceBlockSector::ReactionDeferredToHigherLevel)
++                DeferReactionOfSectorOfVoxelSpaceBlock(Block, DeferredReaction.SectorIndexInBlock, ChosenReactionIdNum, VoxelSpaceBlocksLevelOfSerialPhase, WorkerData);
++            else
++            if (Result == ResultOfReactionInVoxelSpaceBlockSector::ReactionExecuted)
++                WorkerData.ReactionsExecuted++;
++        }
++        else
++        if (WorkerSimulationSpace.ExecuteChosenReactionForVoxelSpaceBlockSector(ParticlesInSector, SectorBounds, DeferredReaction.ReactionIdNum) == true)
++            WorkerData.ReactionsExecuted++;
++    }
++    Block.DeferredReactions[ListIndex].clear();
++
++    for (UnsignedInt ItemIndex = 0; ItemIndex < Block.DeferredDiffusion[ListIndex].size(); ItemIndex++)
++    {
++        const UniqueIdUInt64Type ParticleUniqueId = Block.DeferredDiffusion[ListIndex][ItemIndex];
++
++        const auto ParticleIterator = ParticlesOfBlock.find(ParticleUniqueId);
++        if (ParticleIterator == ParticlesOfBlock.end())
++            continue;
++
++        if (SuperBlocksLevel == true && GetRequiredLevelOfParticleInVoxelSpaceBlocks(ParticleIterator->second, false) > VoxelSpaceBlocksLevelOfSuperBlocks)
++        {
++            DeferDiffusionOfParticleOfVoxelSpaceBlock(Block, ParticleUniqueId, VoxelSpaceBlocksLevelOfSerialPhase, WorkerData);
++            continue;
++        }
++
++        const auto [VectorX, VectorY, VectorZ] = GetDiffusionVectorOfParticleInVoxelSpaceBlocks(ParticleUniqueId);
++        if (VectorX == 0 && VectorY == 0 && VectorZ == 0)
++            continue;
++
++        WorkerData.DiffusionMovesTried++;
++        if (WorkerSimulationSpace.MoveParticleByVectorInsideAllowedRegionOfVoxelSpaceBlock(ParticleIterator->second, VectorX, VectorY, VectorZ) == true)
++            WorkerData.DiffusionMovesDone++;
++    }
++    Block.DeferredDiffusion[ListIndex].clear();
++}
++
++void CellEngineSimulationParallelTasksExecutionManager::ProcessVoxelSpaceSuperBlockInSuperBlocksPhase(CellEngineVoxelSimulationSpace& WorkerSimulationSpace, const UnsignedInt SuperBlockIndex, VoxelSpaceBlocksWorkerData& WorkerData)
++{
++    auto& State = *VoxelSpaceBlocksState;
++
++    const SimulationSpaceSectorBounds AllowedRegion = GetAllowedRegionOfVoxelSpaceSuperBlock(SuperBlockIndex);
++
++    for (const UnsignedInt BlockIndex : State.BlocksOfSuperBlock[SuperBlockIndex])
++    {
++        auto& Block = State.Blocks[BlockIndex];
++        if (Block.DeferredReactions[0].empty() == true && Block.DeferredDiffusion[0].empty() == true)
++            continue;
++
++        BeginProcessingOfVoxelSpaceBlock(WorkerSimulationSpace, Block, AllowedRegion);
++        ProcessDeferredWorkOfVoxelSpaceBlock(WorkerSimulationSpace, Block, VoxelSpaceBlocksLevelOfSuperBlocks, WorkerData);
++        EndProcessingOfVoxelSpaceBlock(WorkerSimulationSpace, Block);
++    }
++}
++
++void CellEngineSimulationParallelTasksExecutionManager::ProcessSerialPhaseOfVoxelSpaceBlocks(CellEngineVoxelSimulationSpace& WorkerSimulationSpace, VoxelSpaceBlocksWorkerData& WorkerData)
++{
++    auto& State = *VoxelSpaceBlocksState;
++
++    if (State.WorkForSerialPhaseExists.load(std::memory_order_relaxed) == false)
++        return;
++
++    const auto StartTime = chrono::steady_clock::now();
++
++    // all other threads wait in the barrier, so here the whole space is the exclusive region
++    const SimulationSpaceSectorBounds AllowedRegion = GetWholeVoxelSpaceAsAllowedRegion();
++
++    for (auto& Block : State.Blocks)
++    {
++        if (Block.DeferredReactions[1].empty() == true && Block.DeferredDiffusion[1].empty() == true)
++            continue;
++
++        BeginProcessingOfVoxelSpaceBlock(WorkerSimulationSpace, Block, AllowedRegion);
++        ProcessDeferredWorkOfVoxelSpaceBlock(WorkerSimulationSpace, Block, VoxelSpaceBlocksLevelOfSerialPhase, WorkerData);
++        EndProcessingOfVoxelSpaceBlock(WorkerSimulationSpace, Block);
++    }
++
++    State.RunStatistics.TimeOfSerialPhasesInSeconds += chrono::duration<double>(chrono::steady_clock::now() - StartTime).count();
++}
++
++void CellEngineSimulationParallelTasksExecutionManager::MigrateParticlesOfVoxelSpaceBlockPass1ExtractLeavingParticles(VoxelSpaceBlockForThreads& Block, VoxelSpaceBlocksWorkerData& WorkerData)
++{
++    auto& State = *VoxelSpaceBlocksState;
++
++    for (auto ParticleIterator = Block.Particles.begin(); ParticleIterator != Block.Particles.end(); )
++    {
++        const auto CurrentParticleIterator = ParticleIterator++;
++
++        const UniqueIdUInt64Type ParticleUniqueId = CurrentParticleIterator->first;
++        const Particle& ParticleObject = CurrentParticleIterator->second;
++
++        // entries created by operator[] of GetParticleFromUniqueId for a not existing unique id are not particles
++        if (ParticleUniqueId == 0 || ParticleUniqueId != ParticleObject.ParticleUniqueId)
++        {
++            Block.Particles.erase(CurrentParticleIterator);
++            WorkerData.ErrorsCounter++;
++            continue;
++        }
++        if (ParticleObject.ListOfVoxels.empty() == true)
++            continue;
++
++        const UnsignedInt NewBlockIndex = GetIndexOfVoxelSpaceBlockForPoint(ParticleObject.Center);
++        if (NewBlockIndex == Block.BlockIndex)
++            continue;
++
++        const auto& NewBlock = State.Blocks[NewBlockIndex];
++        const SignedInt DifferenceX = static_cast<SignedInt>(NewBlock.BlockXIndex) - static_cast<SignedInt>(Block.BlockXIndex);
++        const SignedInt DifferenceY = static_cast<SignedInt>(NewBlock.BlockYIndex) - static_cast<SignedInt>(Block.BlockYIndex);
++        const SignedInt DifferenceZ = static_cast<SignedInt>(NewBlock.BlockZIndex) - static_cast<SignedInt>(Block.BlockZIndex);
++
++        if (std::abs(DifferenceX) <= 1 && std::abs(DifferenceY) <= 1 && std::abs(DifferenceZ) <= 1)
++            Block.OutgoingParticles[(DifferenceX + 1) * 9 + (DifferenceY + 1) * 3 + (DifferenceZ + 1)].emplace_back(Block.Particles.extract(CurrentParticleIterator));
++        else
++            Block.FarOutgoingParticles.emplace_back(Block.Particles.extract(CurrentParticleIterator));
++
++        WorkerData.MigratedParticles++;
++    }
++
++    for (auto& OutgoingParticles : Block.OutgoingParticles)
++        if (OutgoingParticles.size() > 1)
++            std::ranges::sort(OutgoingParticles, {}, [](const ParticleNodeHandleType& Node){ return Node.key(); });
++}
++
++void CellEngineSimulationParallelTasksExecutionManager::MigrateParticlesOfVoxelSpaceBlockPass2InsertArrivingParticles(VoxelSpaceBlockForThreads& Block, VoxelSpaceBlocksWorkerData& WorkerData)
++{
++    auto& State = *VoxelSpaceBlocksState;
++
++    for (UnsignedInt DirectionIndex = 0; DirectionIndex < 27; DirectionIndex++)
++    {
++        if (DirectionIndex == 13)
++            continue;
++
++        // particles went from block S to block S + D = this block, so S = this block - D
++        const SignedInt SourceXIndex = static_cast<SignedInt>(Block.BlockXIndex) - (static_cast<SignedInt>(DirectionIndex / 9) - 1);
++        const SignedInt SourceYIndex = static_cast<SignedInt>(Block.BlockYIndex) - (static_cast<SignedInt>((DirectionIndex / 3) % 3) - 1);
++        const SignedInt SourceZIndex = static_cast<SignedInt>(Block.BlockZIndex) - (static_cast<SignedInt>(DirectionIndex % 3) - 1);
++
++        if (SourceXIndex < 0 || SourceYIndex < 0 || SourceZIndex < 0 || SourceXIndex >= static_cast<SignedInt>(State.NumberOfBlocksX) || SourceYIndex >= static_cast<SignedInt>(State.NumberOfBlocksY) || SourceZIndex >= static_cast<SignedInt>(State.NumberOfBlocksZ))
++            continue;
++
++        auto& OutgoingParticles = State.Blocks[(static_cast<UnsignedInt>(SourceXIndex) * State.NumberOfBlocksY + static_cast<UnsignedInt>(SourceYIndex)) * State.NumberOfBlocksZ + static_cast<UnsignedInt>(SourceZIndex)].OutgoingParticles[DirectionIndex];
++
++        for (auto& Node : OutgoingParticles)
++            if (auto InsertResult = Block.Particles.insert(std::move(Node)); InsertResult.inserted == false)
++            {
++                // two particles with the same unique id - should never happen, the node is kept and reported after the step
++                WorkerData.ErrorsCounter++;
++                Block.FarOutgoingParticles.emplace_back(std::move(InsertResult.node));
++            }
++
++        OutgoingParticles.clear();
++    }
++}
++
++void CellEngineSimulationParallelTasksExecutionManager::MigrateFarParticlesOfVoxelSpaceBlocks()
++{
++    auto& State = *VoxelSpaceBlocksState;
++
++    // particles which moved further than to a neighbor block (products of big particles placed in super blocks or serial phase) - serially, rare
++    for (auto& Block : State.Blocks)
++    {
++        if (Block.FarOutgoingParticles.empty() == true)
++            continue;
++
++        std::ranges::sort(Block.FarOutgoingParticles, {}, [](const ParticleNodeHandleType& Node){ return Node.key(); });
++
++        for (auto& Node : Block.FarOutgoingParticles)
++        {
++            auto& NewBlock = State.Blocks[GetIndexOfVoxelSpaceBlockForPoint(Node.mapped().Center)];
++            if (auto InsertResult = NewBlock.Particles.insert(std::move(Node)); InsertResult.inserted == false)
++            {
++                State.ParticlesWithWrongUniqueIds.emplace_back(std::move(InsertResult.node));
++                State.RunStatistics.ErrorsCounter++;
++            }
++            else
++                State.RunStatistics.FarMigratedParticles++;
++        }
++
++        Block.FarOutgoingParticles.clear();
++    }
++}
++
++void CellEngineSimulationParallelTasksExecutionManager::PrepareOrderOfColorsAndBlocksForNextStepInVoxelSpaceBlocks()
++{
++    auto& State = *VoxelSpaceBlocksState;
++
++    // random order of colors in every step (Fisher-Yates with counter based random numbers - the same for any number of threads)
++    std::iota(State.OrderOfColorsInCurrentStep.begin(), State.OrderOfColorsInCurrentStep.end(), 0);
++    for (UnsignedInt Index = 7; Index > 0; Index--)
++        std::swap(State.OrderOfColorsInCurrentStep[Index], State.OrderOfColorsInCurrentStep[HashForVoxelSpaceBlocks(State.Seed, State.GlobalStepCounter, Index, 0xC0105ULL) % (Index + 1)]);
++
++    // blocks with most particles first - the longest jobs are taken at the beginning of a phase (only performance, results do not depend on it)
++    if (State.CurrentStepInRun % 64 == 0)
++        for (auto& BlocksOfColor : State.BlocksOfColor)
++            std::ranges::sort(BlocksOfColor, [&State](const UnsignedInt BlockIndex1, const UnsignedInt BlockIndex2){ return State.Blocks[BlockIndex1].Particles.size() > State.Blocks[BlockIndex2].Particles.size() || (State.Blocks[BlockIndex1].Particles.size() == State.Blocks[BlockIndex2].Particles.size() && BlockIndex1 < BlockIndex2); });
++}
++
++void CellEngineSimulationParallelTasksExecutionManager::ExecuteCompletionOfStageInVoxelSpaceBlocks() noexcept
++{
++    // executed by ONE thread after all threads arrived at the barrier and before they are released - so here it is allowed to change the common state
++    try
++    {
++        auto& State = *VoxelSpaceBlocksState;
++
++        State.NextWorkItemIndex.store(0, std::memory_order_relaxed);
++
++        if (State.CurrentStage < VoxelSpaceBlocksStageOfFirstSuperBlocksPhase - 1 || (State.CurrentStage >= VoxelSpaceBlocksStageOfFirstSuperBlocksPhase && State.CurrentStage < VoxelSpaceBlocksStageOfMigrationPass1 - 1))
++            State.CurrentStage++;
++        else
++        if (State.CurrentStage == VoxelSpaceBlocksStageOfFirstSuperBlocksPhase - 1)
++        {
++            State.SuperBlocksPhasesActiveInCurrentStep = State.WorkForSuperBlocksExists.load(std::memory_order_relaxed);
++            if (State.SuperBlocksPhasesActiveInCurrentStep == true)
++            {
++                State.RunStatistics.StepsWithSuperBlocksPhases++;
++                State.CurrentStage = VoxelSpaceBlocksStageOfFirstSuperBlocksPhase;
++            }
++            else
++            {
++                ProcessSerialPhaseOfVoxelSpaceBlocks(*State.WorkerSimulationSpaceForSerialPhase, State.WorkersData[0]);
++                State.CurrentStage = VoxelSpaceBlocksStageOfMigrationPass1;
++            }
++        }
++        else
++        if (State.CurrentStage == VoxelSpaceBlocksStageOfMigrationPass1 - 1)
++        {
++            ProcessSerialPhaseOfVoxelSpaceBlocks(*State.WorkerSimulationSpaceForSerialPhase, State.WorkersData[0]);
++            State.CurrentStage = VoxelSpaceBlocksStageOfMigrationPass1;
++        }
++        else
++        if (State.CurrentStage == VoxelSpaceBlocksStageOfMigrationPass1)
++            State.CurrentStage = VoxelSpaceBlocksStageOfMigrationPass2;
++        else
++        {
++            MigrateFarParticlesOfVoxelSpaceBlocks();
++
++            State.WorkForSuperBlocksExists.store(false, std::memory_order_relaxed);
++            State.WorkForSerialPhaseExists.store(false, std::memory_order_relaxed);
++
++            State.CurrentStepInRun++;
++            State.GlobalStepCounter++;
++            State.CurrentStage = 0;
++
++            PrepareOrderOfColorsAndBlocksForNextStepInVoxelSpaceBlocks();
++        }
++    }
++    catch (const std::exception& ExceptionObject)
++    {
++        VoxelSpaceBlocksState->RunStatistics.ErrorsCounter++;
++        LoggersManagerObject.LogError(STREAM("Exception in completion of stage of voxel space blocks: " << ExceptionObject.what()));
++    }
++    catch (...)
++    {
++        VoxelSpaceBlocksState->RunStatistics.ErrorsCounter++;
++    }
++}
++
++void CellEngineSimulationParallelTasksExecutionManager::RunWorkerThreadForVoxelSpaceBlocks(const UnsignedInt WorkerIndex, CellEngineVoxelSimulationSpace* WorkerSimulationSpace, std::barrier<VoxelSpaceBlocksBarrierCompletion>* SyncPoint, const int CPUForThread)
++{
++    if (CPUForThread >= 0)
++        CellEngineThreadPinning::BindCurrentThreadToCPU(CPUForThread);
++
++    auto& State = *VoxelSpaceBlocksState;
++    auto& WorkerData = State.WorkersData[WorkerIndex];
++
++    // CurrentStepInRun and CurrentStage are changed only in the completion function of the barrier, when all threads wait - barrier synchronizes them
++    while (State.CurrentStepInRun < State.NumberOfStepsInRun)
++    {
++        try
++        {
++            const UnsignedInt Stage = State.CurrentStage;
++
++            if (Stage < VoxelSpaceBlocksStageOfFirstSuperBlocksPhase)
++            {
++                const auto& BlocksOfColor = State.BlocksOfColor[State.OrderOfColorsInCurrentStep[Stage]];
++                for (UnsignedInt WorkItemIndex = State.NextWorkItemIndex.fetch_add(1, std::memory_order_relaxed); WorkItemIndex < BlocksOfColor.size(); WorkItemIndex = State.NextWorkItemIndex.fetch_add(1, std::memory_order_relaxed))
++                    ProcessVoxelSpaceBlockInBlocksPhase(*WorkerSimulationSpace, State.Blocks[BlocksOfColor[WorkItemIndex]], WorkerData);
++            }
++            else
++            if (Stage < VoxelSpaceBlocksStageOfMigrationPass1)
++            {
++                const auto& SuperBlocksOfColor = State.SuperBlocksOfColor[State.OrderOfColorsInCurrentStep[Stage - VoxelSpaceBlocksStageOfFirstSuperBlocksPhase]];
++                for (UnsignedInt WorkItemIndex = State.NextWorkItemIndex.fetch_add(1, std::memory_order_relaxed); WorkItemIndex < SuperBlocksOfColor.size(); WorkItemIndex = State.NextWorkItemIndex.fetch_add(1, std::memory_order_relaxed))
++                    ProcessVoxelSpaceSuperBlockInSuperBlocksPhase(*WorkerSimulationSpace, SuperBlocksOfColor[WorkItemIndex], WorkerData);
++            }
++            else
++            if (Stage == VoxelSpaceBlocksStageOfMigrationPass1)
++            {
++                for (UnsignedInt WorkItemIndex = State.NextWorkItemIndex.fetch_add(1, std::memory_order_relaxed); WorkItemIndex < State.Blocks.size(); WorkItemIndex = State.NextWorkItemIndex.fetch_add(1, std::memory_order_relaxed))
++                    MigrateParticlesOfVoxelSpaceBlockPass1ExtractLeavingParticles(State.Blocks[WorkItemIndex], WorkerData);
++            }
++            else
++            {
++                for (UnsignedInt WorkItemIndex = State.NextWorkItemIndex.fetch_add(1, std::memory_order_relaxed); WorkItemIndex < State.Blocks.size(); WorkItemIndex = State.NextWorkItemIndex.fetch_add(1, std::memory_order_relaxed))
++                    MigrateParticlesOfVoxelSpaceBlockPass2InsertArrivingParticles(State.Blocks[WorkItemIndex], WorkerData);
++            }
++        }
++        catch (const std::exception& ExceptionObject)
++        {
++            WorkerData.ErrorsCounter++;
++            LoggersManagerObject.LogError(STREAM("Exception in worker thread " << WorkerIndex << " of voxel space blocks: " << ExceptionObject.what()));
++        }
++        catch (...)
++        {
++            WorkerData.ErrorsCounter++;
++        }
++
++        // every thread must arrive at every barrier, even after an exception - otherwise all other threads would wait forever
++        SyncPoint->arrive_and_wait();
++    }
++}
++
++void CellEngineSimulationParallelTasksExecutionManager::PrepareVoxelSpaceBlocksForThreads(const UnsignedInt NumberOfWorkerThreads)
++{
++    if (VoxelSpaceBlocksState == nullptr)
++        VoxelSpaceBlocksState = std::make_unique<VoxelSpaceBlocksStateForThreads>();
++
++    auto& State = *VoxelSpaceBlocksState;
++
++    const UnsignedInt SizeOfSpace = CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension;
++
++    const auto SizeOfSector = [SizeOfSpace](const UnsignedInt SizeOfSectorInConfig){ return std::min<UnsignedInt>(SizeOfSectorInConfig == 0 ? 32 : SizeOfSectorInConfig, SizeOfSpace); };
++    const UnsignedInt SizeOfSectorX = SizeOfSector(CellEngineConfigDataObject.SizeOfXInOneSectorInOneParallelTasksInSimulationSpace);
++    const UnsignedInt SizeOfSectorY = SizeOfSector(CellEngineConfigDataObject.SizeOfYInOneSectorInOneParallelTasksInSimulationSpace);
++    const UnsignedInt SizeOfSectorZ = SizeOfSector(CellEngineConfigDataObject.SizeOfZInOneSectorInOneParallelTasksInSimulationSpace);
++
++    // block = the smallest multiple of the reaction sector not smaller than MinimalSizeOfBlock
++    const auto SizeOfBlock = [this](const UnsignedInt SizeOfSectorParam){ const UnsignedInt MinimalSize = std::max(VoxelSpaceBlocksOptions.MinimalSizeOfBlock, SizeOfSectorParam); return ((MinimalSize + SizeOfSectorParam - 1) / SizeOfSectorParam) * SizeOfSectorParam; };
++    const UnsignedInt SizeOfBlockX = SizeOfBlock(SizeOfSectorX);
++    const UnsignedInt SizeOfBlockY = SizeOfBlock(SizeOfSectorY);
++    const UnsignedInt SizeOfBlockZ = SizeOfBlock(SizeOfSectorZ);
++
++    if (State.Blocks.empty() == true || SizeOfSpace != State.FormerSizeOfSpace || SizeOfBlockX != State.FormerSizeOfBlockX || SizeOfBlockY != State.FormerSizeOfBlockY || SizeOfBlockZ != State.FormerSizeOfBlockZ || SizeOfSectorX != State.SizeOfSectorX || SizeOfSectorY != State.SizeOfSectorY || SizeOfSectorZ != State.SizeOfSectorZ)
++    {
++        // particles kept in old blocks go back to the main container (they will be sent to new blocks), counters of unique ids are saved
++        if (State.ParticlesAreInBlocks == true)
++            GatherParticlesFromVoxelSpaceBlocksToMainContainer();
++        for (const auto& Block : State.Blocks)
++        {
++            if (Block.BlockIndex + 1 >= State.LastCounterOfParticleUniqueIdOfPrefix.size())
++                State.LastCounterOfParticleUniqueIdOfPrefix.resize(Block.BlockIndex + 2, 0);
++            State.LastCounterOfParticleUniqueIdOfPrefix[Block.BlockIndex + 1] = std::max(State.LastCounterOfParticleUniqueIdOfPrefix[Block.BlockIndex + 1], Block.ParticleUniqueIdGenerator.GetLastCounterValue());
++        }
++
++        State.SizeOfSpace = SizeOfSpace;
++        State.SizeOfSectorX = SizeOfSectorX; State.SizeOfSectorY = SizeOfSectorY; State.SizeOfSectorZ = SizeOfSectorZ;
++        State.SizeOfBlockX = SizeOfBlockX; State.SizeOfBlockY = SizeOfBlockY; State.SizeOfBlockZ = SizeOfBlockZ;
++        State.HaloOfBlockX = SizeOfBlockX / 2; State.HaloOfBlockY = SizeOfBlockY / 2; State.HaloOfBlockZ = SizeOfBlockZ / 2;
++        State.NumberOfBlocksX = (SizeOfSpace + SizeOfBlockX - 1) / SizeOfBlockX;
++        State.NumberOfBlocksY = (SizeOfSpace + SizeOfBlockY - 1) / SizeOfBlockY;
++        State.NumberOfBlocksZ = (SizeOfSpace + SizeOfBlockZ - 1) / SizeOfBlockZ;
++        State.NumberOfSectorsInBlockX = SizeOfBlockX / SizeOfSectorX;
++        State.NumberOfSectorsInBlockY = SizeOfBlockY / SizeOfSectorY;
++        State.NumberOfSectorsInBlockZ = SizeOfBlockZ / SizeOfSectorZ;
++
++        const UnsignedInt NumberOfBlocks = State.NumberOfBlocksX * State.NumberOfBlocksY * State.NumberOfBlocksZ;
++        if (NumberOfBlocks > MaximalNumberOfVoxelSpaceBlocks)
++            throw std::runtime_error("too many blocks of voxel space - set larger MinimalSizeOfBlock");
++
++        State.Blocks = std::vector<VoxelSpaceBlockForThreads>(NumberOfBlocks);
++        if (State.LastCounterOfParticleUniqueIdOfPrefix.size() < NumberOfBlocks + 1)
++            State.LastCounterOfParticleUniqueIdOfPrefix.resize(NumberOfBlocks + 1, 0);
++
++        for (auto& BlocksOfColor : State.BlocksOfColor)
++            BlocksOfColor.clear();
++
++        for (UnsignedInt BlockXIndex = 0; BlockXIndex < State.NumberOfBlocksX; BlockXIndex++)
++            for (UnsignedInt BlockYIndex = 0; BlockYIndex < State.NumberOfBlocksY; BlockYIndex++)
++                for (UnsignedInt BlockZIndex = 0; BlockZIndex < State.NumberOfBlocksZ; BlockZIndex++)
++                {
++                    const UnsignedInt BlockIndex = (BlockXIndex * State.NumberOfBlocksY + BlockYIndex) * State.NumberOfBlocksZ + BlockZIndex;
++                    auto& Block = State.Blocks[BlockIndex];
++
++                    Block.BlockIndex = BlockIndex;
++                    Block.BlockXIndex = BlockXIndex; Block.BlockYIndex = BlockYIndex; Block.BlockZIndex = BlockZIndex;
++                    Block.StartX = BlockXIndex * SizeOfBlockX; Block.EndX = std::min(Block.StartX + SizeOfBlockX, SizeOfSpace);
++                    Block.StartY = BlockYIndex * SizeOfBlockY; Block.EndY = std::min(Block.StartY + SizeOfBlockY, SizeOfSpace);
++                    Block.StartZ = BlockZIndex * SizeOfBlockZ; Block.EndZ = std::min(Block.StartZ + SizeOfBlockZ, SizeOfSpace);
++
++                    // unique ids of products created in this block: (block index + 1) << 44 | counter - unique without any synchronization
++                    Block.ParticleUniqueIdGenerator.InitializeWithPrefix((BlockIndex + 1) << NumberOfBitsOfCounterInParticleUniqueIdCreatedInVoxelSpaceBlock, State.LastCounterOfParticleUniqueIdOfPrefix[BlockIndex + 1]);
++
++                    State.BlocksOfColor[(BlockXIndex & 1) + 2 * (BlockYIndex & 1) + 4 * (BlockZIndex & 1)].emplace_back(BlockIndex);
++                }
++
++        State.FormerSizeOfSpace = SizeOfSpace;
++        State.FormerSizeOfBlockX = SizeOfBlockX; State.FormerSizeOfBlockY = SizeOfBlockY; State.FormerSizeOfBlockZ = SizeOfBlockZ;
++    }
++
++    if (State.Seed == 0 || (VoxelSpaceBlocksOptions.Seed != 0 && VoxelSpaceBlocksOptions.Seed != State.SeedGivenInOptions))
++    {
++        State.Seed = (VoxelSpaceBlocksOptions.Seed != 0 ? VoxelSpaceBlocksOptions.Seed : (static_cast<std::uint64_t>(std::random_device{}()) << 32) ^ std::random_device{}() ^ static_cast<std::uint64_t>(chrono::steady_clock::now().time_since_epoch().count()));
++        State.SeedGivenInOptions = VoxelSpaceBlocksOptions.Seed;
++        State.GlobalStepCounter = 0;
++    }
++
++    const UnsignedInt NumberOfSectorsInBlock = State.NumberOfSectorsInBlockX * State.NumberOfSectorsInBlockY * State.NumberOfSectorsInBlockZ;
++
++    State.NumberOfWorkerThreads = NumberOfWorkerThreads;
++    State.WorkersData = std::vector<VoxelSpaceBlocksWorkerData>(NumberOfWorkerThreads);
++    for (auto& WorkerData : State.WorkersData)
++    {
++        WorkerData.ParticlesInSectorsOfBlock.resize(NumberOfSectorsInBlock);
++        WorkerData.RequiredLevelOfSectorsOfBlock.resize(NumberOfSectorsInBlock);
++    }
++}
++
++void CellEngineSimulationParallelTasksExecutionManager::PrepareRequiredLevelsOfChemicalReactionsForVoxelSpaceBlocks()
++{
++    auto& State = *VoxelSpaceBlocksState;
++
++    const bool ProductPlacedInRandomPosition = (CellEngineConfigDataObject.TypeOfReactionsDeterminedByFindingNewPositionForPlacingNewParticles == CellEngineConfigData::TypesOfReactionsDeterminedByFindingNewPositionForPlacingNewParticles::NewParticlePlacedInNewRandomPosition);
++
++    // 1. the largest extents of products of reactions and of existing particles decide the size of super blocks
++    UnsignedInt MaximalExtentOfProductsX = 1, MaximalExtentOfProductsY = 1, MaximalExtentOfProductsZ = 1;
++    for (const auto& ReactionObject : ChemicalReactionsManagerObject.ChemicalReactions)
++        for (const auto& ProductObject : ReactionObject.Products)
++            if (const auto ParticleKindIterator = ParticlesKindsManagerObject.ParticlesKinds.find(ProductObject.ParticleKindId); ParticleKindIterator != ParticlesKindsManagerObject.ParticlesKinds.end())
++            {
++                UnsignedInt ExtentX, ExtentY, ExtentZ;
++                GetExtentOfProductForVoxelSpaceBlocks(ParticleKindIterator->second.ListOfVoxels, ProductPlacedInRandomPosition, ExtentX, ExtentY, ExtentZ);
++                MaximalExtentOfProductsX = std::max(MaximalExtentOfProductsX, ExtentX);
++                MaximalExtentOfProductsY = std::max(MaximalExtentOfProductsY, ExtentY);
++                MaximalExtentOfProductsZ = std::max(MaximalExtentOfProductsZ, ExtentZ);
++            }
++
++    const auto NeededHalo = [ProductPlacedInRandomPosition](const UnsignedInt MaximalExtentOfParticles, const UnsignedInt MaximalExtentOfProducts)
++    {
++        return std::max(MaximalExtentOfParticles / 2 + 1, ProductPlacedInRandomPosition == true ? (MaximalExtentOfProducts > 0 ? MaximalExtentOfProducts - 1 : 0) : MaximalExtentOfProducts / 2 + 1);
++    };
++    const auto BlocksForHalo = [](const UnsignedInt Halo, const UnsignedInt HaloOfBlock){ return (Halo + HaloOfBlock - 1) / std::max<UnsignedInt>(HaloOfBlock, 1); };
++
++    const UnsignedInt BlocksInSuperBlock = std::max<UnsignedInt>({ 2, BlocksForHalo(NeededHalo(State.MaximalExtentOfParticlesX, MaximalExtentOfProductsX), State.HaloOfBlockX), BlocksForHalo(NeededHalo(State.MaximalExtentOfParticlesY, MaximalExtentOfProductsY), State.HaloOfBlockY), BlocksForHalo(NeededHalo(State.MaximalExtentOfParticlesZ, MaximalExtentOfProductsZ), State.HaloOfBlockZ) });
++
++    // 2. super blocks: BlocksInSuperBlock^3 blocks, halo = half of super block, again 8 colors
++    State.BlocksInSuperBlockInEachDimension = BlocksInSuperBlock;
++    State.HaloOfSuperBlockX = BlocksInSuperBlock * State.SizeOfBlockX / 2;
++    State.HaloOfSuperBlockY = BlocksInSuperBlock * State.SizeOfBlockY / 2;
++    State.HaloOfSuperBlockZ = BlocksInSuperBlock * State.SizeOfBlockZ / 2;
++    State.NumberOfSuperBlocksX = (State.NumberOfBlocksX + BlocksInSuperBlock - 1) / BlocksInSuperBlock;
++    State.NumberOfSuperBlocksY = (State.NumberOfBlocksY + BlocksInSuperBlock - 1) / BlocksInSuperBlock;
++    State.NumberOfSuperBlocksZ = (State.NumberOfBlocksZ + BlocksInSuperBlock - 1) / BlocksInSuperBlock;
++
++    State.BlocksOfSuperBlock.assign(State.NumberOfSuperBlocksX * State.NumberOfSuperBlocksY * State.NumberOfSuperBlocksZ, {});
++    for (auto& SuperBlocksOfColor : State.SuperBlocksOfColor)
++        SuperBlocksOfColor.clear();
++
++    for (auto& Block : State.Blocks)
++    {
++        const UnsignedInt SuperBlockXIndex = Block.BlockXIndex / BlocksInSuperBlock;
++        const UnsignedInt SuperBlockYIndex = Block.BlockYIndex / BlocksInSuperBlock;
++        const UnsignedInt SuperBlockZIndex = Block.BlockZIndex / BlocksInSuperBlock;
++        Block.SuperBlockIndex = (SuperBlockXIndex * State.NumberOfSuperBlocksY + SuperBlockYIndex) * State.NumberOfSuperBlocksZ + SuperBlockZIndex;
++        State.BlocksOfSuperBlock[Block.SuperBlockIndex].emplace_back(Block.BlockIndex);
++    }
++
++    for (UnsignedInt SuperBlockXIndex = 0; SuperBlockXIndex < State.NumberOfSuperBlocksX; SuperBlockXIndex++)
++        for (UnsignedInt SuperBlockYIndex = 0; SuperBlockYIndex < State.NumberOfSuperBlocksY; SuperBlockYIndex++)
++            for (UnsignedInt SuperBlockZIndex = 0; SuperBlockZIndex < State.NumberOfSuperBlocksZ; SuperBlockZIndex++)
++                State.SuperBlocksOfColor[(SuperBlockXIndex & 1) + 2 * (SuperBlockYIndex & 1) + 4 * (SuperBlockZIndex & 1)].emplace_back((SuperBlockXIndex * State.NumberOfSuperBlocksY + SuperBlockYIndex) * State.NumberOfSuperBlocksZ + SuperBlockZIndex);
++
++    // 3. level required by every reaction: products which do not fit into the exclusive region of a block, and (option) nucleic acids or special functions
++    State.RequiredLevelOfReactionAtPosition.assign(ChemicalReactionsManagerObject.ChemicalReactions.size(), VoxelSpaceBlocksLevelOfBlocks);
++
++    for (UnsignedInt ReactionPosition = 0; ReactionPosition < ChemicalReactionsManagerObject.ChemicalReactions.size(); ReactionPosition++)
++    {
++        const auto& ReactionObject = ChemicalReactionsManagerObject.ChemicalReactions[ReactionPosition];
++
++        std::uint8_t RequiredLevel = VoxelSpaceBlocksLevelOfBlocks;
++
++        if (VoxelSpaceBlocksOptions.NucleicAcidsAndLinkedParticlesReactionsInSerialPhase == true)
++        {
++            if (ReactionObject.SpecialReactionFunction != nullptr)
++                RequiredLevel = VoxelSpaceBlocksLevelOfSerialPhase;
++            for (const auto& ReactantObject : ReactionObject.Reactants)
++                if (CellEngineUseful::IsDNAorRNA(ReactantObject.ParticleKindId) == true)
++                    RequiredLevel = VoxelSpaceBlocksLevelOfSerialPhase;
++            for (const auto& ProductObject : ReactionObject.Products)
++                if (CellEngineUseful::IsDNAorRNA(ProductObject.ParticleKindId) == true)
++                    RequiredLevel = VoxelSpaceBlocksLevelOfSerialPhase;
++        }
++
++        for (const auto& ProductObject : ReactionObject.Products)
++            if (const auto ParticleKindIterator = ParticlesKindsManagerObject.ParticlesKinds.find(ProductObject.ParticleKindId); ParticleKindIterator != ParticlesKindsManagerObject.ParticlesKinds.end())
++            {
++                UnsignedInt ExtentX, ExtentY, ExtentZ;
++                GetExtentOfProductForVoxelSpaceBlocks(ParticleKindIterator->second.ListOfVoxels, ProductPlacedInRandomPosition, ExtentX, ExtentY, ExtentZ);
++                RequiredLevel = std::max(RequiredLevel, GetRequiredLevelOfVoxelsExtentInVoxelSpaceBlocks(ExtentX, ExtentY, ExtentZ, true));
++            }
++            else
++                RequiredLevel = VoxelSpaceBlocksLevelOfSerialPhase;
++
++        State.RequiredLevelOfReactionAtPosition[ReactionPosition] = RequiredLevel;
++    }
++}
++
++void CellEngineSimulationParallelTasksExecutionManager::SendParticlesFromMainContainerToVoxelSpaceBlocks()
++{
++    try
++    {
++        if (VoxelSpaceBlocksState == nullptr || VoxelSpaceBlocksState->Blocks.empty() == true)
++            PrepareVoxelSpaceBlocksForThreads(1);
++
++        auto& State = *VoxelSpaceBlocksState;
++        auto& ParticlesInMainContainer = Particles[0][0][0].Particles;
++
++        if (State.ParticlesAreInBlocks == false)
++            State.MaximalExtentOfParticlesX = State.MaximalExtentOfParticlesY = State.MaximalExtentOfParticlesZ = 1;
++
++        // nodes are moved from the main container to maps of blocks - no particle is copied, its address and all pointers to it stay valid
++        for (auto ParticleIterator = ParticlesInMainContainer.begin(); ParticleIterator != ParticlesInMainContainer.end(); )
++        {
++            auto Node = ParticlesInMainContainer.extract(ParticleIterator++);
++
++            const UniqueIdUInt64Type ParticleUniqueId = Node.key();
++            Particle& ParticleObject = Node.mapped();
++
++            if (ParticleUniqueId == 0 || ParticleUniqueId != ParticleObject.ParticleUniqueId)
++            {
++                State.ParticlesWithWrongUniqueIds.emplace_back(std::move(Node));
++                continue;
++            }
++            if (ParticleObject.ListOfVoxels.empty() == true)
++            {
++                State.ParticlesWithoutVoxels.emplace_back(std::move(Node));
++                continue;
++            }
++
++            UnsignedInt ExtentX, ExtentY, ExtentZ;
++            GetExtentOfListOfVoxels(ParticleObject.ListOfVoxels, ExtentX, ExtentY, ExtentZ);
++            State.MaximalExtentOfParticlesX = std::max(State.MaximalExtentOfParticlesX, ExtentX);
++            State.MaximalExtentOfParticlesY = std::max(State.MaximalExtentOfParticlesY, ExtentY);
++            State.MaximalExtentOfParticlesZ = std::max(State.MaximalExtentOfParticlesZ, ExtentZ);
++
++            // the center of a particle in the voxel space = center of the bounding box of its voxels (in voxel coordinates)
++            ParticleObject.Center = CellEngineVoxelSimulationSpace::GetCenterOfBoundingBoxOfVoxels(ParticleObject.ListOfVoxels);
++
++            // unique ids which already exist must never be created again by the generators of blocks
++            if (const UniqueIdUInt64Type Prefix = ParticleUniqueId >> NumberOfBitsOfCounterInParticleUniqueIdCreatedInVoxelSpaceBlock; Prefix > 0)
++            {
++                if (Prefix >= State.LastCounterOfParticleUniqueIdOfPrefix.size())
++                    State.LastCounterOfParticleUniqueIdOfPrefix.resize(Prefix + 1, 0);
++                auto& LastCounter = State.LastCounterOfParticleUniqueIdOfPrefix[Prefix];
++                LastCounter = std::max(LastCounter, ParticleUniqueId & MaskOfCounterInParticleUniqueIdCreatedInVoxelSpaceBlock);
++                if (Prefix <= State.Blocks.size() && State.Blocks[Prefix - 1].ParticleUniqueIdGenerator.GetLastCounterValue() < LastCounter)
++                    State.Blocks[Prefix - 1].ParticleUniqueIdGenerator.SetLastCounterValue(LastCounter);
++            }
++
++            auto& Block = State.Blocks[GetIndexOfVoxelSpaceBlockForPoint(ParticleObject.Center)];
++            if (auto InsertResult = Block.Particles.insert(std::move(Node)); InsertResult.inserted == false)
++                State.ParticlesWithWrongUniqueIds.emplace_back(std::move(InsertResult.node));
++        }
++
++        State.ParticlesAreInBlocks = true;
++    }
++    CATCH("sending particles from main container to voxel space blocks")
++}
++
++void CellEngineSimulationParallelTasksExecutionManager::GatherParticlesFromVoxelSpaceBlocksToMainContainer()
++{
++    try
++    {
++        if (VoxelSpaceBlocksState == nullptr)
++            return;
++
++        auto& State = *VoxelSpaceBlocksState;
++        auto& ParticlesInMainContainer = Particles[0][0][0].Particles;
++
++        UnsignedInt NumberOfConflicts = 0;
++
++        for (auto& Block : State.Blocks)
++        {
++            // counter of unique ids of the block survives in the table - blocks may be built again with another geometry
++            if (Block.BlockIndex + 1 >= State.LastCounterOfParticleUniqueIdOfPrefix.size())
++                State.LastCounterOfParticleUniqueIdOfPrefix.resize(Block.BlockIndex + 2, 0);
++            State.LastCounterOfParticleUniqueIdOfPrefix[Block.BlockIndex + 1] = std::max(State.LastCounterOfParticleUniqueIdOfPrefix[Block.BlockIndex + 1], Block.ParticleUniqueIdGenerator.GetLastCounterValue());
++
++            if (Block.Particles.empty() == true)
++                continue;
++
++            // nodes are relinked, not copied - addresses of particles do not change
++            ParticlesInMainContainer.merge(Block.Particles);
++
++            while (Block.Particles.empty() == false)
++            {
++                State.ParticlesWithWrongUniqueIds.emplace_back(Block.Particles.extract(Block.Particles.begin()));
++                NumberOfConflicts++;
++            }
++        }
++
++        std::vector<ParticleNodeHandleType> NotInsertedParticles;
++        for (auto& Node : State.ParticlesWithoutVoxels)
++            if (auto InsertResult = ParticlesInMainContainer.insert(std::move(Node)); InsertResult.inserted == false)
++                NotInsertedParticles.emplace_back(std::move(InsertResult.node));
++        State.ParticlesWithoutVoxels.clear();
++        for (auto& Node : State.ParticlesWithWrongUniqueIds)
++            if (auto InsertResult = ParticlesInMainContainer.insert(std::move(Node)); InsertResult.inserted == false)
++                NotInsertedParticles.emplace_back(std::move(InsertResult.node));
++        State.ParticlesWithWrongUniqueIds = std::move(NotInsertedParticles);
++
++        State.ParticlesAreInBlocks = false;
++
++        if (NumberOfConflicts > 0 || State.ParticlesWithWrongUniqueIds.empty() == false)
++            LoggersManagerObject.LogError(STREAM("Gathering particles from voxel space blocks: " << NumberOfConflicts << " conflicts of unique ids, " << State.ParticlesWithWrongUniqueIds.size() << " particles could not be inserted into main container"));
++    }
++    CATCH("gathering particles from voxel space blocks to main container")
++}
++
++void CellEngineSimulationParallelTasksExecutionManager::GenerateNStepsOfSimulationInVoxelSpaceBlocksInThreads(const UnsignedInt NumberOfStepsOutside, const UnsignedInt NumberOfStepsInside)
++{
++    GenerateNStepsOfSimulationInVoxelSpaceBlocksInThreads(NumberOfStepsOutside * NumberOfStepsInside);
++}
++
++void CellEngineSimulationParallelTasksExecutionManager::GenerateNStepsOfSimulationInVoxelSpaceBlocksInThreads(const UnsignedInt NumberOfSteps)
++{
++    try
++    {
++        if (CellEngineConfigDataObject.TypeOfSpace != CellEngineConfigData::TypesOfSpace::VoxelSimulationSpace)
++        {
++            LoggersManagerObject.LogError(STREAM("Simulation in voxel space blocks is possible only for voxel simulation space"));
++            return;
++        }
++
++        auto* MainVoxelSimulationSpace = dynamic_cast<CellEngineVoxelSimulationSpace*>(this);
++        if (MainVoxelSimulationSpace == nullptr || CurrentParallelTaskIndex != 0)
++        {
++            LoggersManagerObject.LogError(STREAM("Simulation in voxel space blocks must be started from the main voxel simulation space object"));
++            return;
++        }
++
++        // simulation space objects of threads (CreateSimulationSpaceForParallelExecution) are used as workers - one object per thread
++        std::vector<CellEngineVoxelSimulationSpace*> WorkersSimulationSpaces;
++        FOR_EACH_THREAD_IN_XYZ
++            if (auto* WorkerSimulationSpace = dynamic_cast<CellEngineVoxelSimulationSpace*>(SimulationSpaceDataForThreads[ThreadXIndex][ThreadYIndex][ThreadZIndex].get()); WorkerSimulationSpace != nullptr && WorkerSimulationSpace != MainVoxelSimulationSpace)
++                WorkersSimulationSpaces.emplace_back(WorkerSimulationSpace);
++        if (VoxelSpaceBlocksOptions.NumberOfWorkerThreads > 0 && VoxelSpaceBlocksOptions.NumberOfWorkerThreads < WorkersSimulationSpaces.size())
++            WorkersSimulationSpaces.resize(VoxelSpaceBlocksOptions.NumberOfWorkerThreads);
++        if (WorkersSimulationSpaces.empty() == true)
++        {
++            LoggersManagerObject.LogError(STREAM("No simulation space objects for threads - CreateSimulationSpaceForParallelExecution must be called first"));
++            return;
++        }
++        const UnsignedInt NumberOfWorkerThreads = WorkersSimulationSpaces.size();
++
++        CellEngineConfigDataObject.MultiThreaded = true;
++        SetZeroForAllParallelExecutionVariables();
++
++        PrepareVoxelSpaceBlocksForThreads(NumberOfWorkerThreads);
++
++        auto& State = *VoxelSpaceBlocksState;
++        State.RunStatistics = VoxelSpaceBlocksRunStatistics{};
++        State.RunStatistics.NumberOfSteps = NumberOfSteps;
++        State.RunStatistics.NumberOfWorkerThreads = NumberOfWorkerThreads;
++        State.RunStatistics.NumberOfBlocks = State.Blocks.size();
++        State.RunStatistics.SizeOfBlockX = State.SizeOfBlockX; State.RunStatistics.SizeOfBlockY = State.SizeOfBlockY; State.RunStatistics.SizeOfBlockZ = State.SizeOfBlockZ;
++
++        const auto StartTimeOfSending = chrono::steady_clock::now();
++        SendParticlesFromMainContainerToVoxelSpaceBlocks();
++        State.RunStatistics.TimeOfSendingParticlesInSeconds = chrono::duration<double>(chrono::steady_clock::now() - StartTimeOfSending).count();
++
++        PrepareRequiredLevelsOfChemicalReactionsForVoxelSpaceBlocks();
++        State.RunStatistics.BlocksInSuperBlockInEachDimension = State.BlocksInSuperBlockInEachDimension;
++
++        const auto CountParticlesInBlocks = [&State]()
++        {
++            UnsignedInt NumberOfParticles = State.ParticlesWithoutVoxels.size() + State.ParticlesWithWrongUniqueIds.size();
++            for (const auto& Block : State.Blocks)
++                NumberOfParticles += Block.Particles.size();
++            return NumberOfParticles;
++        };
++        State.RunStatistics.NumberOfParticlesBeforeRun = CountParticlesInBlocks();
++
++        const auto StartTimeOfSimulation = chrono::steady_clock::now();
++        {
++            // object of thread with index 0 would use the main container in GetParticles() - every worker gets index 1, 2, ... for the time of the run
++            // (restored by the guard also when an exception is thrown, together with logs which are switched off during the run)
++            struct RestoreWorkersSimulationSpacesAfterRun
++            {
++                std::vector<CellEngineVoxelSimulationSpace*>& WorkersSimulationSpacesToRestore;
++                std::vector<ThreadIdType> FormerParallelTaskIndexes;
++                VoxelSpaceBlocksStateForThreads& StateToRestore;
++                ~RestoreWorkersSimulationSpacesAfterRun()
++                {
++                    for (UnsignedInt WorkerIndex = 0; WorkerIndex < FormerParallelTaskIndexes.size(); WorkerIndex++)
++                        WorkersSimulationSpacesToRestore[WorkerIndex]->CurrentParallelTaskIndex = FormerParallelTaskIndexes[WorkerIndex];
++                    StateToRestore.WorkerSimulationSpaceForSerialPhase = nullptr;
++                    CellEngineUseful::SwitchOnLogs();
++                }
++            } RestoreWorkersSimulationSpacesAfterRunObject{ WorkersSimulationSpaces, std::vector<ThreadIdType>(NumberOfWorkerThreads), State };
++
++            for (UnsignedInt WorkerIndex = 0; WorkerIndex < NumberOfWorkerThreads; WorkerIndex++)
++            {
++                RestoreWorkersSimulationSpacesAfterRunObject.FormerParallelTaskIndexes[WorkerIndex] = WorkersSimulationSpaces[WorkerIndex]->CurrentParallelTaskIndex;
++                WorkersSimulationSpaces[WorkerIndex]->CurrentParallelTaskIndex = WorkerIndex + 1;
++            }
++            State.WorkerSimulationSpaceForSerialPhase = WorkersSimulationSpaces[0];
++
++            for (auto& Block : State.Blocks)
++            {
++                for (auto& DeferredReactionsList : Block.DeferredReactions)
++                    DeferredReactionsList.clear();
++                for (auto& DeferredDiffusionList : Block.DeferredDiffusion)
++                    DeferredDiffusionList.clear();
++            }
++
++            State.NumberOfStepsInRun = NumberOfSteps;
++            State.CurrentStepInRun = 0;
++            State.CurrentStage = 0;
++            State.NextWorkItemIndex.store(0);
++            State.WorkForSuperBlocksExists.store(false);
++            State.WorkForSerialPhaseExists.store(false);
++            PrepareOrderOfColorsAndBlocksForNextStepInVoxelSpaceBlocks();
++
++            CellEngineUseful::SwitchOffLogs();
++
++            {
++                std::barrier<VoxelSpaceBlocksBarrierCompletion> SyncPoint(static_cast<std::ptrdiff_t>(NumberOfWorkerThreads), VoxelSpaceBlocksBarrierCompletion{ this });
++
++                const std::vector<int> CPUsForWorkerThreads = (VoxelSpaceBlocksOptions.PinWorkerThreadsToCPUs == true ? CellEngineThreadPinning::GetCPUsForThreads() : std::vector<int>{});
++
++                std::vector<std::jthread> WorkerThreads;
++                WorkerThreads.reserve(NumberOfWorkerThreads);
++                try
++                {
++                    for (UnsignedInt WorkerIndex = 0; WorkerIndex < NumberOfWorkerThreads; WorkerIndex++)
++                        WorkerThreads.emplace_back(&CellEngineSimulationParallelTasksExecutionManager::RunWorkerThreadForVoxelSpaceBlocks, this, WorkerIndex, WorkersSimulationSpaces[WorkerIndex], &SyncPoint, CPUsForWorkerThreads.empty() == true ? -1 : CPUsForWorkerThreads[WorkerIndex % CPUsForWorkerThreads.size()]);
++                }
++                catch (const std::exception& ExceptionObject)
++                {
++                    // a thread could not be created - the barrier stops waiting for it and the started threads do the whole work (dynamic scheduling)
++                    LoggersManagerObject.LogError(STREAM("Only " << WorkerThreads.size() << " of " << NumberOfWorkerThreads << " threads started: " << ExceptionObject.what()));
++                    for (UnsignedInt NotStartedThreadIndex = WorkerThreads.size(); NotStartedThreadIndex < NumberOfWorkerThreads; NotStartedThreadIndex++)
++                        SyncPoint.arrive_and_drop();
++                }
++            }
++        }
++        State.RunStatistics.TimeOfSimulationInSeconds = chrono::duration<double>(chrono::steady_clock::now() - StartTimeOfSimulation).count();
++
++        auto& RunStatistics = State.RunStatistics;
++        for (const auto& WorkerData : State.WorkersData)
++        {
++            RunStatistics.DiffusionMovesTried += WorkerData.DiffusionMovesTried;
++            RunStatistics.DiffusionMovesDone += WorkerData.DiffusionMovesDone;
++            RunStatistics.ReactionSectorsTried += WorkerData.ReactionSectorsTried;
++            RunStatistics.ReactionsExecuted += WorkerData.ReactionsExecuted;
++            RunStatistics.ReactionsDeferredToSuperBlocks += WorkerData.ReactionsDeferredToSuperBlocks;
++            RunStatistics.ReactionsDeferredToSerialPhase += WorkerData.ReactionsDeferredToSerialPhase;
++            RunStatistics.DiffusionDeferredToSuperBlocks += WorkerData.DiffusionDeferredToSuperBlocks;
++            RunStatistics.DiffusionDeferredToSerialPhase += WorkerData.DiffusionDeferredToSerialPhase;
++            RunStatistics.MigratedParticles += WorkerData.MigratedParticles;
++            RunStatistics.CentersCorrected += WorkerData.CentersCorrected;
++            RunStatistics.ErrorsCounter += WorkerData.ErrorsCounter;
++        }
++        RunStatistics.NumberOfParticlesAfterRun = CountParticlesInBlocks();
++
++        // counters of reactions of workers (NumberOfExecutedReactions, ...) are added to the main object as in the former threads version
++        GatherAllParallelExecutionVariables();
++        NumberOfParticlesMovedInDiffusionWithinInOneSectorWithinOneParallelTask += RunStatistics.DiffusionMovesDone;
++        NumberOfParticlesMovedInDiffusion += RunStatistics.DiffusionMovesDone;
++        FirstDiffusionStepStampOfCurrentRun += NumberOfSteps;
++
++        // statistics of reactions saved by workers go to the current step of statistics of the main object (and are cleared, so they are never added twice)
++        if (VoxelSpaceBlocksOptions.JoinReactionsStatisticsAfterRun == true && MainVoxelSimulationSpace->SimulationStepNumber > 0 && MainVoxelSimulationSpace->SimulationStepNumber <= MainVoxelSimulationSpace->SavedReactionsMap.size())
++        {
++            auto& SavedReactionsOfMain = MainVoxelSimulationSpace->SavedReactionsMap[MainVoxelSimulationSpace->SimulationStepNumber - 1];
++            for (auto* WorkerSimulationSpace : WorkersSimulationSpaces)
++                if (WorkerSimulationSpace->SimulationStepNumber > 0 && WorkerSimulationSpace->SimulationStepNumber <= WorkerSimulationSpace->SavedReactionsMap.size())
++                {
++                    auto& SavedReactionsOfWorker = WorkerSimulationSpace->SavedReactionsMap[WorkerSimulationSpace->SimulationStepNumber - 1];
++                    for (const auto& [ReactionId, ReactionStatisticsObject] : SavedReactionsOfWorker)
++                    {
++                        auto& ReactionStatisticsOfMain = SavedReactionsOfMain[ReactionId];
++                        ReactionStatisticsOfMain.ChemicalReactionId = ReactionId;
++                        ReactionStatisticsOfMain.Counter += ReactionStatisticsObject.Counter;
++                    }
++                    SavedReactionsOfWorker.clear();
++                }
++        }
++
++        if (VoxelSpaceBlocksOptions.GatherParticlesToMainContainerAfterRun == true)
++        {
++            const auto StartTimeOfGathering = chrono::steady_clock::now();
++            GatherParticlesFromVoxelSpaceBlocksToMainContainer();
++            RunStatistics.TimeOfGatheringParticlesInSeconds = chrono::duration<double>(chrono::steady_clock::now() - StartTimeOfGathering).count();
++        }
++
++        if (VoxelSpaceBlocksOptions.CheckConsistencyOfVoxelSpaceAfterRun == true)
++            RunStatistics.ErrorsCounter += CheckConsistencyOfVoxelSpaceAndParticles(true);
++
++        if (VoxelSpaceBlocksOptions.PrintStatistics == true)
++        {
++            LoggersManagerObject.Log(STREAM("SIMULATION IN VOXEL SPACE BLOCKS - steps = " << RunStatistics.NumberOfSteps << " threads = " << RunStatistics.NumberOfWorkerThreads << " blocks = " << RunStatistics.NumberOfBlocks << " (" << RunStatistics.SizeOfBlockX << "x" << RunStatistics.SizeOfBlockY << "x" << RunStatistics.SizeOfBlockZ << ") super block = " << RunStatistics.BlocksInSuperBlockInEachDimension << "^3 blocks"));
++            LoggersManagerObject.Log(STREAM("particles before = " << RunStatistics.NumberOfParticlesBeforeRun << " after = " << RunStatistics.NumberOfParticlesAfterRun << " moves tried = " << RunStatistics.DiffusionMovesTried << " done = " << RunStatistics.DiffusionMovesDone << " sectors tried = " << RunStatistics.ReactionSectorsTried << " reactions executed = " << RunStatistics.ReactionsExecuted << " migrated = " << RunStatistics.MigratedParticles << " far migrated = " << RunStatistics.FarMigratedParticles << " corrected centers = " << RunStatistics.CentersCorrected));
++            LoggersManagerObject.Log(STREAM("deferred reactions to super blocks = " << RunStatistics.ReactionsDeferredToSuperBlocks << " to serial phase = " << RunStatistics.ReactionsDeferredToSerialPhase << " deferred diffusion to super blocks = " << RunStatistics.DiffusionDeferredToSuperBlocks << " to serial phase = " << RunStatistics.DiffusionDeferredToSerialPhase << " steps with super blocks phases = " << RunStatistics.StepsWithSuperBlocksPhases << " errors = " << RunStatistics.ErrorsCounter));
++            LoggersManagerObject.Log(STREAM("time of sending = " << RunStatistics.TimeOfSendingParticlesInSeconds << " s simulation = " << RunStatistics.TimeOfSimulationInSeconds << " s (serial phases = " << RunStatistics.TimeOfSerialPhasesInSeconds << " s) gathering = " << RunStatistics.TimeOfGatheringParticlesInSeconds << " s"));
++        }
++    }
++    CATCH("generating n steps of simulation in voxel space blocks in threads")
++}
++
++UnsignedInt CellEngineSimulationParallelTasksExecutionManager::CheckConsistencyOfVoxelSpaceAndParticles(const bool PrintErrors)
++{
++    UnsignedInt NumberOfErrors = 0;
++
++    try
++    {
++        auto* MainVoxelSimulationSpace = dynamic_cast<CellEngineVoxelSimulationSpace*>(this);
++        if (MainVoxelSimulationSpace == nullptr)
++            return 1;
++
++        const UnsignedInt SizeOfSpace = CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension;
++
++        std::unordered_set<UniqueIdUInt64Type> AllParticlesUniqueIds;
++        UnsignedInt NumberOfParticles = 0, NumberOfVoxelsOfParticles = 0, NumberOfParticlesWithCenterDifferentFromVoxels = 0;
++
++        const auto CheckParticle = [&](const UniqueIdUInt64Type ParticleUniqueId, const Particle& ParticleObject)
++        {
++            NumberOfParticles++;
++            if (ParticleUniqueId == 0 || ParticleUniqueId != ParticleObject.ParticleUniqueId)
++            {
++                NumberOfErrors++;
++                if (PrintErrors == true)
++                    LoggersManagerObject.LogError(STREAM("Consistency: key of map " << ParticleUniqueId << " differs from unique id of particle " << ParticleObject.ParticleUniqueId));
++                return;
++            }
++            if (AllParticlesUniqueIds.insert(ParticleUniqueId).second == false)
++            {
++                NumberOfErrors++;
++                if (PrintErrors == true)
++                    LoggersManagerObject.LogError(STREAM("Consistency: particle " << ParticleUniqueId << " exists twice"));
++                return;
++            }
++            for (const auto& [X, Y, Z] : ParticleObject.ListOfVoxels)
++                if (X >= SizeOfSpace || Y >= SizeOfSpace || Z >= SizeOfSpace || MainVoxelSimulationSpace->GetSpaceVoxelForOuterClass(X, Y, Z) != ParticleUniqueId)
++                {
++                    NumberOfErrors++;
++                    if (PrintErrors == true && NumberOfErrors < 20)
++                        LoggersManagerObject.LogError(STREAM("Consistency: voxel (" << X << "," << Y << "," << Z << ") of particle " << ParticleUniqueId << " contains " << (X < SizeOfSpace && Y < SizeOfSpace && Z < SizeOfSpace ? MainVoxelSimulationSpace->GetSpaceVoxelForOuterClass(X, Y, Z) : 0)));
++                }
++            NumberOfVoxelsOfParticles += ParticleObject.ListOfVoxels.size();
++            if (ParticleObject.ListOfVoxels.empty() == false && (CellEngineVoxelSimulationSpace::GetCenterOfBoundingBoxOfVoxels(ParticleObject.ListOfVoxels) == ParticleObject.Center) == false)
++                NumberOfParticlesWithCenterDifferentFromVoxels++;
++        };
++
++        for (const auto& [ParticleUniqueId, ParticleObject] : Particles[0][0][0].Particles)
++            CheckParticle(ParticleUniqueId, ParticleObject);
++        if (VoxelSpaceBlocksState != nullptr)
++        {
++            for (const auto& Block : VoxelSpaceBlocksState->Blocks)
++                for (const auto& [ParticleUniqueId, ParticleObject] : Block.Particles)
++                    CheckParticle(ParticleUniqueId, ParticleObject);
++            for (const auto& Node : VoxelSpaceBlocksState->ParticlesWithoutVoxels)
++                CheckParticle(Node.key(), Node.mapped());
++        }
++
++        // every not empty voxel must belong to an existing particle (no "ghost voxels") - parallel scan of the whole space
++        const UnsignedInt NumberOfThreadsForScan = std::max<UnsignedInt>(1, std::thread::hardware_concurrency());
++        std::vector<UnsignedInt> NotEmptyVoxelsOfThreads(NumberOfThreadsForScan, 0), GhostVoxelsOfThreads(NumberOfThreadsForScan, 0);
++        {
++            std::vector<std::jthread> ScanThreads;
++            for (UnsignedInt ThreadIndex = 0; ThreadIndex < NumberOfThreadsForScan; ThreadIndex++)
++                ScanThreads.emplace_back([&, ThreadIndex]()
++                {
++                    UnsignedInt NotEmptyVoxels = 0, GhostVoxels = 0;
++                    for (UnsignedInt X = ThreadIndex; X < SizeOfSpace; X += NumberOfThreadsForScan)
++                        for (UnsignedInt Y = 0; Y < SizeOfSpace; Y++)
++                            for (UnsignedInt Z = 0; Z < SizeOfSpace; Z++)
++                                if (const SimulationSpaceVoxel VoxelValue = MainVoxelSimulationSpace->GetSpaceVoxelForOuterClass(X, Y, Z); VoxelValue != 0)
++                                {
++                                    NotEmptyVoxels++;
++                                    if (AllParticlesUniqueIds.contains(VoxelValue) == false)
++                                        GhostVoxels++;
++                                }
++                    NotEmptyVoxelsOfThreads[ThreadIndex] = NotEmptyVoxels;
++                    GhostVoxelsOfThreads[ThreadIndex] = GhostVoxels;
++                });
++        }
++        const UnsignedInt NumberOfNotEmptyVoxels = std::accumulate(NotEmptyVoxelsOfThreads.begin(), NotEmptyVoxelsOfThreads.end(), UnsignedInt{ 0 });
++        const UnsignedInt NumberOfGhostVoxels = std::accumulate(GhostVoxelsOfThreads.begin(), GhostVoxelsOfThreads.end(), UnsignedInt{ 0 });
++
++        NumberOfErrors += NumberOfGhostVoxels;
++        if (NumberOfNotEmptyVoxels != NumberOfVoxelsOfParticles)
++            NumberOfErrors++;
++
++        LoggersManagerObject.Log(STREAM("CONSISTENCY OF VOXEL SPACE: particles = " << NumberOfParticles << " voxels of particles = " << NumberOfVoxelsOfParticles << " not empty voxels = " << NumberOfNotEmptyVoxels << " ghost voxels = " << NumberOfGhostVoxels << " particles with center different from voxels = " << NumberOfParticlesWithCenterDifferentFromVoxels << " ERRORS = " << NumberOfErrors));
++    }
++    CATCH("checking consistency of voxel space and particles")
++
++    return NumberOfErrors;
++}
++
++std::uint64_t CellEngineSimulationParallelTasksExecutionManager::ComputeFingerprintOfVoxelSpaceAndParticles()
++{
++    std::uint64_t Fingerprint = 0;
++
++    try
++    {
++        auto* MainVoxelSimulationSpace = dynamic_cast<CellEngineVoxelSimulationSpace*>(this);
++        if (MainVoxelSimulationSpace == nullptr)
++            return 0;
++
++        const UnsignedInt SizeOfSpace = CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension;
++
++        // independent of order of particles in containers (sum and xor of hashes of particles) - compares results of runs with different numbers of threads
++        std::uint64_t SumOfParticlesHashes = 0, XorOfParticlesHashes = 0, NumberOfParticles = 0;
++        const auto AddParticle = [&](const UniqueIdUInt64Type ParticleUniqueId, const Particle& ParticleObject)
++        {
++            std::uint64_t HashOfVoxels = 0;
++            for (const auto& [X, Y, Z] : ParticleObject.ListOfVoxels)
++                HashOfVoxels = MixBitsForVoxelSpaceBlocks(HashOfVoxels ^ ((static_cast<std::uint64_t>(X) << 32) | (static_cast<std::uint64_t>(Y) << 16) | static_cast<std::uint64_t>(Z)));
++            const std::uint64_t HashOfParticle = HashForVoxelSpaceBlocks(ParticleUniqueId, ParticleObject.ParticleKindId, HashOfVoxels, ParticleObject.ListOfVoxels.size());
++            SumOfParticlesHashes += HashOfParticle;
++            XorOfParticlesHashes ^= MixBitsForVoxelSpaceBlocks(HashOfParticle);
++            NumberOfParticles++;
++        };
++
++        for (const auto& [ParticleUniqueId, ParticleObject] : Particles[0][0][0].Particles)
++            AddParticle(ParticleUniqueId, ParticleObject);
++        if (VoxelSpaceBlocksState != nullptr)
++        {
++            for (const auto& Block : VoxelSpaceBlocksState->Blocks)
++                for (const auto& [ParticleUniqueId, ParticleObject] : Block.Particles)
++                    AddParticle(ParticleUniqueId, ParticleObject);
++            for (const auto& Node : VoxelSpaceBlocksState->ParticlesWithoutVoxels)
++                AddParticle(Node.key(), Node.mapped());
++        }
++
++        const UnsignedInt NumberOfThreadsForScan = std::max<UnsignedInt>(1, std::thread::hardware_concurrency());
++        std::vector<std::uint64_t> SumOfVoxelsHashesOfThreads(NumberOfThreadsForScan, 0);
++        {
++            std::vector<std::jthread> ScanThreads;
++            for (UnsignedInt ThreadIndex = 0; ThreadIndex < NumberOfThreadsForScan; ThreadIndex++)
++                ScanThreads.emplace_back([&, ThreadIndex]()
++                {
++                    std::uint64_t SumOfVoxelsHashes = 0;
++                    for (UnsignedInt X = ThreadIndex; X < SizeOfSpace; X += NumberOfThreadsForScan)
++                        for (UnsignedInt Y = 0; Y < SizeOfSpace; Y++)
++                            for (UnsignedInt Z = 0; Z < SizeOfSpace; Z++)
++                                if (const SimulationSpaceVoxel VoxelValue = MainVoxelSimulationSpace->GetSpaceVoxelForOuterClass(X, Y, Z); VoxelValue != 0)
++                                    SumOfVoxelsHashes += HashForVoxelSpaceBlocks(X, Y, Z, VoxelValue);
++                    SumOfVoxelsHashesOfThreads[ThreadIndex] = SumOfVoxelsHashes;
++                });
++        }
++
++        Fingerprint = HashForVoxelSpaceBlocks(SumOfParticlesHashes, XorOfParticlesHashes, std::accumulate(SumOfVoxelsHashesOfThreads.begin(), SumOfVoxelsHashesOfThreads.end(), std::uint64_t{ 0 }), NumberOfParticles);
++    }
++    CATCH("computing fingerprint of voxel space and particles")
++
++    return Fingerprint;
++}
+diff --git a/CellEngineProject/CellEngineSimulationParallelTasksExecutionManager.h b/CellEngineProject/CellEngineSimulationParallelTasksExecutionManager.h
+index 9e0e530..113a857 100644
+--- a/CellEngineProject/CellEngineSimulationParallelTasksExecutionManager.h
++++ b/CellEngineProject/CellEngineSimulationParallelTasksExecutionManager.h
+@@ -7,8 +7,10 @@
+ 
+ #include "CellEngineTypes.h"
+ #include "CellEngineBasicParticlesOperations.h"
++#include "CellEngineVoxelSpaceBlocksForThreads.h"
+ 
+ class CellEngineSimulationSpace;
++class CellEngineVoxelSimulationSpace;
+ struct ChemicalReactionStatistics;
+ 
+ class CellEngineSimulationParallelTasksExecutionManager : virtual public CellEngineBasicParticlesOperations
+@@ -108,6 +110,49 @@ public:
+     void PrintAllExecutionVariables(UnsignedInt PhaseId);
+ private:
+     ParticlesContainer<Particle> GatherParticlesToExchangeBetweenThreads(UnsignedInt TypeOfGet, UnsignedInt ThreadXIndex, UnsignedInt ThreadYIndex, UnsignedInt ThreadZIndex, UnsignedInt& ExchangedParticleCounter, bool StateOfSimulationSpaceDivisionForThreads, bool PrintInfo) const;
++public:
++    // NEW PARALLEL EXECUTION OF THE VOXEL SPACE WITH C++ THREADS - COLORED BLOCKS (description in CellEngineSimulationParallelTasksExecutionManager.cpp)
++    VoxelSpaceBlocksParallelExecutionOptions VoxelSpaceBlocksOptions;
++public:
++    void GenerateNStepsOfSimulationInVoxelSpaceBlocksInThreads(UnsignedInt NumberOfSteps);
++    void GenerateNStepsOfSimulationInVoxelSpaceBlocksInThreads(UnsignedInt NumberOfStepsOutside, UnsignedInt NumberOfStepsInside);
++    void SendParticlesFromMainContainerToVoxelSpaceBlocks();
++    void GatherParticlesFromVoxelSpaceBlocksToMainContainer();
++    UnsignedInt CheckConsistencyOfVoxelSpaceAndParticles(bool PrintErrors);
++    std::uint64_t ComputeFingerprintOfVoxelSpaceAndParticles();
++    [[nodiscard]] const VoxelSpaceBlocksRunStatistics& GetStatisticsOfLastRunInVoxelSpaceBlocks() const;
++private:
++    void PrepareVoxelSpaceBlocksForThreads(UnsignedInt NumberOfWorkerThreads);
++    void PrepareRequiredLevelsOfChemicalReactionsForVoxelSpaceBlocks();
++    friend struct VoxelSpaceBlocksBarrierCompletion;
++    void RunWorkerThreadForVoxelSpaceBlocks(UnsignedInt WorkerIndex, CellEngineVoxelSimulationSpace* WorkerSimulationSpace, std::barrier<VoxelSpaceBlocksBarrierCompletion>* SyncPoint, int CPUForThread);
++    void ExecuteCompletionOfStageInVoxelSpaceBlocks() noexcept;
++    void ProcessVoxelSpaceBlockInBlocksPhase(CellEngineVoxelSimulationSpace& WorkerSimulationSpace, VoxelSpaceBlockForThreads& Block, VoxelSpaceBlocksWorkerData& WorkerData);
++    void ProcessVoxelSpaceSuperBlockInSuperBlocksPhase(CellEngineVoxelSimulationSpace& WorkerSimulationSpace, UnsignedInt SuperBlockIndex, VoxelSpaceBlocksWorkerData& WorkerData);
++    void ProcessSerialPhaseOfVoxelSpaceBlocks(CellEngineVoxelSimulationSpace& WorkerSimulationSpace, VoxelSpaceBlocksWorkerData& WorkerData);
++    void ProcessDeferredWorkOfVoxelSpaceBlock(CellEngineVoxelSimulationSpace& WorkerSimulationSpace, VoxelSpaceBlockForThreads& Block, std::uint8_t CurrentLevel, VoxelSpaceBlocksWorkerData& WorkerData);
++    void MigrateParticlesOfVoxelSpaceBlockPass1ExtractLeavingParticles(VoxelSpaceBlockForThreads& Block, VoxelSpaceBlocksWorkerData& WorkerData);
++    void MigrateParticlesOfVoxelSpaceBlockPass2InsertArrivingParticles(VoxelSpaceBlockForThreads& Block, VoxelSpaceBlocksWorkerData& WorkerData);
++    void MigrateFarParticlesOfVoxelSpaceBlocks();
++private:
++    void BeginProcessingOfVoxelSpaceBlock(CellEngineVoxelSimulationSpace& WorkerSimulationSpace, VoxelSpaceBlockForThreads& Block, const SimulationSpaceSectorBounds& AllowedRegion);
++    void EndProcessingOfVoxelSpaceBlock(CellEngineVoxelSimulationSpace& WorkerSimulationSpace, VoxelSpaceBlockForThreads& Block);
++    void CollectParticlesOfSectorOfVoxelSpaceBlock(const ParticlesDetailedContainer<Particle>& ParticlesOfBlock, const VoxelSpaceBlockForThreads& Block, UnsignedInt SectorIndexInBlock, std::vector<UniqueIdUInt64Type>& ParticlesInSector) const;
++    [[nodiscard]] UnsignedInt GetIndexOfVoxelSpaceBlockForPoint(const vector3_Real32& Point) const;
++    [[nodiscard]] UnsignedInt GetIndexOfSectorInVoxelSpaceBlockForPoint(const VoxelSpaceBlockForThreads& Block, const vector3_Real32& Point) const;
++    [[nodiscard]] SimulationSpaceSectorBounds GetBoundsOfSectorInVoxelSpaceBlock(const VoxelSpaceBlockForThreads& Block, UnsignedInt SectorIndexInBlock) const;
++    [[nodiscard]] SimulationSpaceSectorBounds GetAllowedRegionOfVoxelSpaceBlock(const VoxelSpaceBlockForThreads& Block) const;
++    [[nodiscard]] SimulationSpaceSectorBounds GetAllowedRegionOfVoxelSpaceSuperBlock(UnsignedInt SuperBlockIndex) const;
++    [[nodiscard]] SimulationSpaceSectorBounds GetWholeVoxelSpaceAsAllowedRegion() const;
++    [[nodiscard]] std::uint8_t GetRequiredLevelOfParticleInVoxelSpaceBlocks(const Particle& ParticleObject, bool ParticleIsCandidateForReaction) const;
++    [[nodiscard]] std::uint8_t GetRequiredLevelOfVoxelsExtentInVoxelSpaceBlocks(UnsignedInt ExtentX, UnsignedInt ExtentY, UnsignedInt ExtentZ, bool ExtentOfNewProduct) const;
++    void DeferReactionOfSectorOfVoxelSpaceBlock(VoxelSpaceBlockForThreads& Block, UnsignedInt SectorIndexInBlock, UnsignedInt ReactionIdNum, std::uint8_t RequiredLevel, VoxelSpaceBlocksWorkerData& WorkerData);
++    void DeferDiffusionOfParticleOfVoxelSpaceBlock(VoxelSpaceBlockForThreads& Block, UniqueIdUInt64Type ParticleUniqueId, std::uint8_t RequiredLevel, VoxelSpaceBlocksWorkerData& WorkerData);
++    [[nodiscard]] std::tuple<SignedInt, SignedInt, SignedInt> GetDiffusionVectorOfParticleInVoxelSpaceBlocks(UniqueIdUInt64Type ParticleUniqueId) const;
++    void PrepareOrderOfColorsAndBlocksForNextStepInVoxelSpaceBlocks();
++    [[nodiscard]] std::uint64_t GetSeedForSectorOfVoxelSpaceBlock(const VoxelSpaceBlockForThreads& Block, UnsignedInt SectorIndexInBlock, std::uint8_t Level) const;
++private:
++    std::unique_ptr<VoxelSpaceBlocksStateForThreads> VoxelSpaceBlocksState;
+ private:
+     SimulationSpaceForParallelExecutionContainer<CellEngineSimulationSpace>& SimulationSpaceDataForThreads;
+ public:
+diff --git a/CellEngineProject/CellEngineSimulationSpace.cpp b/CellEngineProject/CellEngineSimulationSpace.cpp
+index b56305b..42ffe84 100644
+--- a/CellEngineProject/CellEngineSimulationSpace.cpp
++++ b/CellEngineProject/CellEngineSimulationSpace.cpp
+@@ -252,8 +252,13 @@ bool CellEngineSimulationSpace::CancelChemicalReaction(const vector<UniqueIdUInt
+ 
+         PlaceStr == 'A' ? NumberOfCancelledAReactions++ : NumberOfCancelledBReactions++;
+ 
+-        for (auto& Particle : ParticlesBackup)
+-            AddNewParticle(std::move(Particle));
++        // The reactants were erased together with their voxels - after putting them back to the container their voxels must be set again,
++        // otherwise they exist as particles but their place in the voxel space is empty and other particles can move into it.
++        for (const auto& ParticleBackupObject : ParticlesBackup)
++        {
++            AddNewParticle(ParticleBackupObject);
++            RestoreSpaceForParticle(ParticleBackupObject);
++        }
+ 
+         const auto stop_time = chrono::high_resolution_clock::now();
+ 
+diff --git a/CellEngineProject/CellEngineSimulationSpace.h b/CellEngineProject/CellEngineSimulationSpace.h
+index 86479a1..105e409 100644
+--- a/CellEngineProject/CellEngineSimulationSpace.h
++++ b/CellEngineProject/CellEngineSimulationSpace.h
+@@ -48,7 +48,7 @@ protected:
+ protected:
+     void PrepareRandomReaction();
+     void FindAndExecuteRandomReactionProper(UnsignedInt MaxNumberOfReactantsParam);
+-private:
++protected:
+     set<UnsignedInt> GetAllPossibleReactionsFromParticlesInProximity();
+ public:
+     void FindAndExecuteRandomReaction(UnsignedInt MaxNumberOfReactantsParam);
+diff --git a/CellEngineProject/CellEngineVoxelSimulationSpace.cpp b/CellEngineProject/CellEngineVoxelSimulationSpace.cpp
+index 0f774c2..ef49b68 100644
+--- a/CellEngineProject/CellEngineVoxelSimulationSpace.cpp
++++ b/CellEngineProject/CellEngineVoxelSimulationSpace.cpp
+@@ -41,6 +41,7 @@ CellEngineVoxelSimulationSpace::CellEngineVoxelSimulationSpace(ParticlesContaine
+             GenomesLines.resize(2);
+ 
+             SpacePointer = malloc(sizeof(Space_2048_2048_2048));
++            OwnsMemoryOfVoxelSpace = true;
+ 
+             XMinGlobal = YMinGlobal = ZMinGlobal = 10000;
+             XMaxGlobal = YMaxGlobal = ZMaxGlobal = 0;
+@@ -59,7 +60,10 @@ CellEngineVoxelSimulationSpace::~CellEngineVoxelSimulationSpace()
+ {
+     try
+     {
+-        free(SpacePointer);
++        // objects of threads only borrow the voxel space of the main object - only the owner may free it (formerly every thread object freed it again)
++        if (OwnsMemoryOfVoxelSpace == true)
++            free(SpacePointer);
++        SpacePointer = nullptr;
+     }
+     CATCH("execution of destructor of voxel simulation space")
+ }
+@@ -80,11 +84,115 @@ void CellEngineVoxelSimulationSpace::FillParticleElementsInSpace(const UniqueIdU
+         for (const auto& NewPointElement : ParticleKindObjectForProduct.ListOfVoxels)
+             FillParticleElementInSpace(ParticleUniqueId, { NewPointElement.X + VectorX, NewPointElement.Y + VectorY, NewPointElement.Z + VectorZ });
+ 
+-        GetMinMaxCoordinatesForParticle<UnsignedInt, vector3_16>(GetParticleFromUniqueId(ParticleUniqueId), &Particle::ListOfVoxels, &ParticleKind::ListOfVoxels, false);
++        Particle& FilledParticleObject = GetParticleFromUniqueId(ParticleUniqueId);
++
++        GetMinMaxCoordinatesForParticle<UnsignedInt, vector3_16>(FilledParticleObject, &Particle::ListOfVoxels, &ParticleKind::ListOfVoxels, false);
++
++        // GetMinMaxCoordinatesForParticle restores the former center, which for a new product is (0,0,0) - the center of a particle in the voxel
++        // space must be the center of the bounding box of its voxels (parallel execution assigns particles to blocks by it and
++        // NewParticlePlacedInPositionDeterminedFromPositionOfFormerReactantParticle places products relative to centers of reactants)
++        FilledParticleObject.Center = GetCenterOfBoundingBoxOfVoxels(FilledParticleObject.ListOfVoxels);
+     }
+     CATCH("filling particle elements in space")
+ }
+ 
++vector3_Real32 CellEngineVoxelSimulationSpace::GetCenterOfBoundingBoxOfVoxels(const ListOfVoxelsType& ListOfVoxels)
++{
++    if (ListOfVoxels.empty() == true)
++        return vector3_Real32{ .X = 0, .Y = 0, .Z = 0 };
++
++    UnsignedInt MinX = ListOfVoxels.front().X, MaxX = MinX, MinY = ListOfVoxels.front().Y, MaxY = MinY, MinZ = ListOfVoxels.front().Z, MaxZ = MinZ;
++    for (const auto& [X, Y, Z] : ListOfVoxels)
++    {
++        MinX = min<UnsignedInt>(MinX, X); MaxX = max<UnsignedInt>(MaxX, X);
++        MinY = min<UnsignedInt>(MinY, Y); MaxY = max<UnsignedInt>(MaxY, Y);
++        MinZ = min<UnsignedInt>(MinZ, Z); MaxZ = max<UnsignedInt>(MaxZ, Z);
++    }
++
++    // the same rounding as in GetMinMaxCoordinatesForParticle
++    return vector3_Real32{ .X = static_cast<RealType>(MinX + (MaxX - MinX) / 2), .Y = static_cast<RealType>(MinY + (MaxY - MinY) / 2), .Z = static_cast<RealType>(MinZ + (MaxZ - MinZ) / 2) };
++}
++
++void CellEngineVoxelSimulationSpace::SetProcessingOfVoxelSpaceBlock(const bool ProcessingOfVoxelSpaceBlockIsActiveParam, const SimulationSpaceSectorBounds& AllowedRegionParam)
++{
++    ProcessingOfVoxelSpaceBlockIsActive = ProcessingOfVoxelSpaceBlockIsActiveParam;
++    AllowedRegionOfCurrentlyProcessedVoxelSpaceBlock = AllowedRegionParam;
++}
++
++bool CellEngineVoxelSimulationSpace::MoveParticleByVectorInsideAllowedRegionOfVoxelSpaceBlock(Particle& ParticleObject, const SignedInt VectorX, const SignedInt VectorY, const SignedInt VectorZ)
++{
++    const SimulationSpaceSectorBounds& Region = AllowedRegionOfCurrentlyProcessedVoxelSpaceBlock;
++
++    return MoveParticleByVectorIfVoxelSpaceIsEmptyAndIsInBounds(ParticleObject, VectorX, VectorY, VectorZ, static_cast<UnsignedInt>(Region.StartXPos), static_cast<UnsignedInt>(Region.StartYPos), static_cast<UnsignedInt>(Region.StartZPos), static_cast<UnsignedInt>(Region.SizeX), static_cast<UnsignedInt>(Region.SizeY), static_cast<UnsignedInt>(Region.SizeZ));
++}
++
++void CellEngineVoxelSimulationSpace::SetParticlesFoundInProximityForVoxelSpaceBlockSector(const std::vector<UniqueIdUInt64Type>& ParticlesInSector, const SimulationSpaceSectorBounds& SectorBounds)
++{
++    try
++    {
++        // instead of scanning all voxels of the sector - the candidates are the particles of the block whose centers lie in the sector
++        // (a particle occupying many sectors is a candidate only in one of them, so it gets only one chance to react in one step)
++        MakingZeroSizeForContainersForFoundParticlesInProximity();
++
++        FoundParticlesUniqueIdsInVoxelSpaceBlockSector.clear();
++        for (const auto ParticleUniqueId : ParticlesInSector)
++            SaveParticleFoundInProximity(ParticleUniqueId, FoundParticlesUniqueIdsInVoxelSpaceBlockSector, true);
++
++        ActualSimulationSpaceSectorBoundsObject = SectorBounds;
++    }
++    CATCH("setting particles found in proximity for voxel space block sector")
++}
++
++ResultOfReactionInVoxelSpaceBlockSector CellEngineVoxelSimulationSpace::GenerateOneRandomReactionForVoxelSpaceBlockSector(const std::vector<UniqueIdUInt64Type>& ParticlesInSector, const SimulationSpaceSectorBounds& SectorBounds, const std::vector<std::uint8_t>* RequiredLevelOfReactions, const std::uint8_t CurrentLevel, UnsignedInt& ChosenReactionIdNum, std::uint8_t& RequiredLevelOfChosenReaction)
++{
++    try
++    {
++        PrepareRandomReaction();
++
++        if (ParticlesInSector.empty() == true)
++            return ResultOfReactionInVoxelSpaceBlockSector::NoReactionPossible;
++
++        SetParticlesFoundInProximityForVoxelSpaceBlockSector(ParticlesInSector, SectorBounds);
++
++        // the same choice as in FindAndExecuteRandomReactionProper, but the chosen reaction may be deferred to a level with a larger exclusive region
++        const set<UnsignedInt> PossibleReactionsIdNums = GetAllPossibleReactionsFromParticlesInProximity();
++        if (PossibleReactionsIdNums.empty() == true)
++            return ResultOfReactionInVoxelSpaceBlockSector::NoReactionPossible;
++
++        uniform_int_distribution<UnsignedInt> UniformDistributionObjectUint64t(0, PossibleReactionsIdNums.size() - 1);
++        ChosenReactionIdNum = *next(begin(PossibleReactionsIdNums), static_cast<SignedInt>(GetRandomValue<uniform_int_distribution, UnsignedInt>(UniformDistributionObjectUint64t)));
++
++        if (RequiredLevelOfReactions != nullptr)
++            if (const auto ReactionIter = ChemicalReactionsManagerObject.ChemicalReactionsPosFromId.find(ChosenReactionIdNum); ReactionIter != ChemicalReactionsManagerObject.ChemicalReactionsPosFromId.end() && ReactionIter->second < RequiredLevelOfReactions->size())
++                if ((*RequiredLevelOfReactions)[ReactionIter->second] > CurrentLevel)
++                {
++                    RequiredLevelOfChosenReaction = (*RequiredLevelOfReactions)[ReactionIter->second];
++                    return ResultOfReactionInVoxelSpaceBlockSector::ReactionDeferredToHigherLevel;
++                }
++
++        return FindAndExecuteChosenReaction(ChosenReactionIdNum) == true ? ResultOfReactionInVoxelSpaceBlockSector::ReactionExecuted : ResultOfReactionInVoxelSpaceBlockSector::ReactionNotExecuted;
++    }
++    CATCH("generating one random reaction for voxel space block sector")
++
++    return ResultOfReactionInVoxelSpaceBlockSector::ReactionNotExecuted;
++}
++
++bool CellEngineVoxelSimulationSpace::ExecuteChosenReactionForVoxelSpaceBlockSector(const std::vector<UniqueIdUInt64Type>& ParticlesInSector, const SimulationSpaceSectorBounds& SectorBounds, const UnsignedInt ReactionIdNum)
++{
++    try
++    {
++        if (ParticlesInSector.empty() == true)
++            return false;
++
++        SetParticlesFoundInProximityForVoxelSpaceBlockSector(ParticlesInSector, SectorBounds);
++
++        return FindAndExecuteChosenReaction(ReactionIdNum);
++    }
++    CATCH("executing chosen reaction for voxel space block sector")
++
++    return false;
++}
++
+ void CellEngineVoxelSimulationSpace::FillParticleElementInSpace(const UniqueIdUInt64Type ParticleUniqueId, const vector3_Real32 NewPointElement)
+ {
+     try
+@@ -149,6 +257,10 @@ SimulationSpaceSectorBounds CellEngineVoxelSimulationSpace::GetBoundsForThreadSe
+ 
+     try
+     {
++        // during parallel processing of a block of the voxel space a thread may touch only voxels of its exclusive region (block + halo)
++        if (ProcessingOfVoxelSpaceBlockIsActive == true)
++            return AllowedRegionOfCurrentlyProcessedVoxelSpaceBlock;
++
+         if (CurrentParallelTaskIndex == 0)
+             SimulationSpaceSectorBoundsObject.SetParameters(0, 0, 0, CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension, CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension, CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension, CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension, CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension, CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension);
+         else
+@@ -365,12 +477,20 @@ bool CellEngineVoxelSimulationSpace::MoveParticleByVectorIfSpaceIsEmptyAndIsInBo
+ 
+ bool CellEngineVoxelSimulationSpace::CheckIfSpaceIsEmptyAndIsInBoundsForParticleElementsReactions(const ParticleKind& ParticleKindObjectForProduct, ParticlesContainer<Particle>& ParticlesInSector, const RealType VectorX, const RealType VectorY, const RealType VectorZ, const SimulationSpaceSectorBounds& SimulationSpaceSectorBoundsObjectParam)
+ {
+-    return CheckFreeSpaceAndBoundsForListOfVoxels(ParticleKindObjectForProduct.ListOfVoxels, VectorX, VectorY, VectorZ, SimulationSpaceSectorBoundsObjectParam);
++    // a negative position (product placed from the center of a reactant near the border of the space) is outside of the space,
++    // and conversion of a negative floating point value to an unsigned integer is undefined behaviour
++    if (VectorX < 0 || VectorY < 0 || VectorZ < 0)
++        return false;
++
++    return CheckFreeSpaceAndBoundsForListOfVoxels(ParticleKindObjectForProduct.ListOfVoxels, static_cast<UnsignedInt>(VectorX), static_cast<UnsignedInt>(VectorY), static_cast<UnsignedInt>(VectorZ), SimulationSpaceSectorBoundsObjectParam);
+ }
+ 
+ bool CellEngineVoxelSimulationSpace::CheckIfSpaceIsEmptyAndIsInBoundsForParticleElementsDiffusion(const ParticleKind& ParticleKindObjectForProduct, ParticlesContainer<Particle>& ParticlesInSector, const RealType VectorX, const RealType VectorY, const RealType VectorZ, const SimulationSpaceSectorBounds& SimulationSpaceSectorBoundsObjectParam)
+ {
+-    return CheckFreeSpaceAndBoundsForListOfVoxels(ParticleKindObjectForProduct.ListOfVoxels, VectorX, VectorY, VectorZ, SimulationSpaceSectorBoundsObjectParam);
++    if (VectorX < 0 || VectorY < 0 || VectorZ < 0)
++        return false;
++
++    return CheckFreeSpaceAndBoundsForListOfVoxels(ParticleKindObjectForProduct.ListOfVoxels, static_cast<UnsignedInt>(VectorX), static_cast<UnsignedInt>(VectorY), static_cast<UnsignedInt>(VectorZ), SimulationSpaceSectorBoundsObjectParam);
+ }
+ 
+ template <class T>
+diff --git a/CellEngineProject/CellEngineVoxelSimulationSpace.h b/CellEngineProject/CellEngineVoxelSimulationSpace.h
+index 2c16986..75d8671 100644
+--- a/CellEngineProject/CellEngineVoxelSimulationSpace.h
++++ b/CellEngineProject/CellEngineVoxelSimulationSpace.h
+@@ -17,6 +17,21 @@ public:
+     Particle& GetParticleFromIndexForOuterClass(UniqueIdUInt64Type ParticleUniqueId);
+ private:
+     ParticlesContainer<Particle>& Particles;
++private:
++    bool OwnsMemoryOfVoxelSpace = false;
++private:
++    bool ProcessingOfVoxelSpaceBlockIsActive = false;
++    SimulationSpaceSectorBounds AllowedRegionOfCurrentlyProcessedVoxelSpaceBlock{ .StartXPos = 0, .StartYPos = 0, .StartZPos = 0, .SizeX = 0, .SizeY = 0, .SizeZ = 0, .EndXPos = 0, .EndYPos = 0, .EndZPos = 0 };
++    MainSetType<UnsignedInt> FoundParticlesUniqueIdsInVoxelSpaceBlockSector;
++public:
++    [[nodiscard]] static vector3_Real32 GetCenterOfBoundingBoxOfVoxels(const ListOfVoxelsType& ListOfVoxels);
++public:
++    void SetProcessingOfVoxelSpaceBlock(bool ProcessingOfVoxelSpaceBlockIsActiveParam, const SimulationSpaceSectorBounds& AllowedRegionParam);
++    bool MoveParticleByVectorInsideAllowedRegionOfVoxelSpaceBlock(Particle& ParticleObject, SignedInt VectorX, SignedInt VectorY, SignedInt VectorZ);
++    ResultOfReactionInVoxelSpaceBlockSector GenerateOneRandomReactionForVoxelSpaceBlockSector(const std::vector<UniqueIdUInt64Type>& ParticlesInSector, const SimulationSpaceSectorBounds& SectorBounds, const std::vector<std::uint8_t>* RequiredLevelOfReactions, std::uint8_t CurrentLevel, UnsignedInt& ChosenReactionIdNum, std::uint8_t& RequiredLevelOfChosenReaction);
++    bool ExecuteChosenReactionForVoxelSpaceBlockSector(const std::vector<UniqueIdUInt64Type>& ParticlesInSector, const SimulationSpaceSectorBounds& SectorBounds, UnsignedInt ReactionIdNum);
++private:
++    void SetParticlesFoundInProximityForVoxelSpaceBlockSector(const std::vector<UniqueIdUInt64Type>& ParticlesInSector, const SimulationSpaceSectorBounds& SectorBounds);
+ public:
+     [[nodiscard]] static RealType ConvertToGraphicsCoordinate(UnsignedInt CoordinateParam);
+     [[nodiscard]] static UnsignedInt ConvertToSpaceCoordinate(double CoordinateParam);
+diff --git a/CellEngineProject/CellEngineVoxelSpaceBlocksForThreads.h b/CellEngineProject/CellEngineVoxelSpaceBlocksForThreads.h
+new file mode 100644
+index 0000000..dda81e1
+--- /dev/null
++++ b/CellEngineProject/CellEngineVoxelSpaceBlocksForThreads.h
+@@ -0,0 +1,181 @@
++#ifndef CELL_ENGINE_VOXEL_SPACE_BLOCKS_FOR_THREADS_H
++#define CELL_ENGINE_VOXEL_SPACE_BLOCKS_FOR_THREADS_H
++
++#include <array>
++#include <atomic>
++#include <limits>
++#include <tuple>
++#include <vector>
++#include <cstdint>
++
++#include "CellEngineTypes.h"
++#include "CellEngineParticle.h"
++#include "CellEngineParticleUniqueIdGenerator.h"
++
++// PARALLEL SIMULATION OF THE VOXEL SPACE WITH STANDARD C++ THREADS - "COLORED BLOCKS" (sublattice / checkerboard decomposition).
++// The whole algorithm is described in CellEngineSimulationParallelTasksExecutionManager.cpp above GenerateNStepsOfSimulationInVoxelSpaceBlocksInThreads.
++// In short: one shared voxel cube, the space is divided into blocks, the blocks get 8 colors (parity of block indexes in x, y, z), in one phase all threads
++// process only blocks of one color, so two blocks processed at the same time are always separated by a whole block and the exclusive regions
++// (block + halo of half a block) of all threads are disjoint - no mutex is needed for voxels nor for particles. Particles are kept in maps of blocks.
++
++struct VoxelSpaceBlocksParallelExecutionOptions
++{
++    UnsignedInt NumberOfWorkerThreads = 0;                              // 0 = all thread objects (NumberOfXParallelTasksInSimulation * Y * Z); more is not possible
++    UnsignedInt MinimalSizeOfBlock = 0;                                 // 0 = size of reaction sector (32); a block is always a multiple of the reaction sector
++    bool NucleicAcidsAndLinkedParticlesReactionsInSerialPhase = true;   // true = DNA / RNA, linked particles and reactions with special functions react in the serial phase
++    bool PinWorkerThreadsToCPUs = true;
++    bool JoinReactionsStatisticsAfterRun = true;
++    bool GatherParticlesToMainContainerAfterRun = true;                 // false = particles stay in blocks for the next run (faster), but main container is empty
++    bool CheckConsistencyOfVoxelSpaceAfterRun = false;                  // debug: O(size of space) check that voxels and particles agree
++    bool PrintStatistics = true;
++    std::uint64_t Seed = 0;                                             // 0 = random seed; any other value gives runs identical for any number of threads
++};
++
++enum class ResultOfReactionInVoxelSpaceBlockSector : std::uint8_t
++{
++    NoReactionPossible = 0,
++    ReactionExecuted = 1,
++    ReactionNotExecuted = 2,
++    ReactionDeferredToHigherLevel = 3
++};
++
++constexpr std::uint8_t VoxelSpaceBlocksLevelOfBlocks = 1;
++constexpr std::uint8_t VoxelSpaceBlocksLevelOfSuperBlocks = 2;
++constexpr std::uint8_t VoxelSpaceBlocksLevelOfSerialPhase = 3;
++
++constexpr UnsignedInt NoChosenReactionInVoxelSpaceBlockSector = std::numeric_limits<UnsignedInt>::max();
++
++constexpr unsigned NumberOfBitsOfCounterInParticleUniqueIdCreatedInVoxelSpaceBlock = 44;
++
++struct DeferredReactionInVoxelSpaceBlockSector
++{
++    UnsignedInt SectorIndexInBlock = 0;
++    UnsignedInt ReactionIdNum = NoChosenReactionInVoxelSpaceBlockSector;
++};
++
++using ParticleNodeHandleType = ParticlesDetailedContainer<Particle>::node_type;
++
++struct alignas(64) VoxelSpaceBlockForThreads
++{
++    UnsignedInt BlockIndex = 0;
++    UnsignedInt BlockXIndex = 0, BlockYIndex = 0, BlockZIndex = 0;
++    UnsignedInt StartX = 0, StartY = 0, StartZ = 0;
++    UnsignedInt EndX = 0, EndY = 0, EndZ = 0;                           // exclusive
++    UnsignedInt SuperBlockIndex = 0;
++public:
++    ParticlesDetailedContainer<Particle> Particles;                     // particles whose centers lie in this block (nodes - addresses never change)
++    CellEngineParticleUniqueIdGenerator ParticleUniqueIdGenerator;      // prefix = block index + 1 - unique ids of products independent of threads
++public:
++    std::array<std::vector<ParticleNodeHandleType>, 27> OutgoingParticles;
++    std::vector<ParticleNodeHandleType> FarOutgoingParticles;
++public:
++    std::array<std::vector<DeferredReactionInVoxelSpaceBlockSector>, 2> DeferredReactions;  // [0] - to super blocks phases, [1] - to serial phase
++    std::array<std::vector<UniqueIdUInt64Type>, 2> DeferredDiffusion;                       // [0] - to super blocks phases, [1] - to serial phase
++};
++
++struct alignas(64) VoxelSpaceBlocksWorkerData
++{
++    UnsignedInt ProcessedBlocks = 0;
++    UnsignedInt DiffusionMovesTried = 0;
++    UnsignedInt DiffusionMovesDone = 0;
++    UnsignedInt ReactionSectorsTried = 0;
++    UnsignedInt ReactionsExecuted = 0;
++    UnsignedInt ReactionsDeferredToSuperBlocks = 0;
++    UnsignedInt ReactionsDeferredToSerialPhase = 0;
++    UnsignedInt DiffusionDeferredToSuperBlocks = 0;
++    UnsignedInt DiffusionDeferredToSerialPhase = 0;
++    UnsignedInt MigratedParticles = 0;
++    UnsignedInt CentersCorrected = 0;
++    UnsignedInt ErrorsCounter = 0;
++public:
++    std::vector<std::vector<UniqueIdUInt64Type>> ParticlesInSectorsOfBlock;     // buffers reused by the worker
++    std::vector<std::uint8_t> RequiredLevelOfSectorsOfBlock;
++    std::vector<std::pair<UniqueIdUInt64Type, std::uint8_t>> ParticlesToDiffuse;
++    std::vector<UniqueIdUInt64Type> ParticlesInDeferredSector;
++};
++
++struct VoxelSpaceBlocksRunStatistics
++{
++    UnsignedInt NumberOfSteps = 0;
++    UnsignedInt NumberOfWorkerThreads = 0;
++    UnsignedInt NumberOfBlocks = 0;
++    UnsignedInt SizeOfBlockX = 0, SizeOfBlockY = 0, SizeOfBlockZ = 0;
++    UnsignedInt BlocksInSuperBlockInEachDimension = 0;
++    UnsignedInt NumberOfParticlesBeforeRun = 0;
++    UnsignedInt NumberOfParticlesAfterRun = 0;
++    UnsignedInt DiffusionMovesTried = 0;
++    UnsignedInt DiffusionMovesDone = 0;
++    UnsignedInt ReactionSectorsTried = 0;
++    UnsignedInt ReactionsExecuted = 0;
++    UnsignedInt ReactionsDeferredToSuperBlocks = 0;
++    UnsignedInt ReactionsDeferredToSerialPhase = 0;
++    UnsignedInt DiffusionDeferredToSuperBlocks = 0;
++    UnsignedInt DiffusionDeferredToSerialPhase = 0;
++    UnsignedInt StepsWithSuperBlocksPhases = 0;
++    UnsignedInt MigratedParticles = 0;
++    UnsignedInt FarMigratedParticles = 0;
++    UnsignedInt CentersCorrected = 0;
++    UnsignedInt ErrorsCounter = 0;
++    double TimeOfSendingParticlesInSeconds = 0;
++    double TimeOfSimulationInSeconds = 0;
++    double TimeOfSerialPhasesInSeconds = 0;
++    double TimeOfGatheringParticlesInSeconds = 0;
++};
++
++class CellEngineSimulationParallelTasksExecutionManager;
++class CellEngineVoxelSimulationSpace;
++
++// completion function of std::barrier - executed by one thread when all threads arrived, before they are released (it must be noexcept)
++struct VoxelSpaceBlocksBarrierCompletion
++{
++    CellEngineSimulationParallelTasksExecutionManager* Manager = nullptr;
++    void operator()() const noexcept;
++};
++
++struct VoxelSpaceBlocksStateForThreads
++{
++    UnsignedInt SizeOfSpace = 0;
++    UnsignedInt SizeOfSectorX = 0, SizeOfSectorY = 0, SizeOfSectorZ = 0;
++    UnsignedInt SizeOfBlockX = 0, SizeOfBlockY = 0, SizeOfBlockZ = 0;
++    UnsignedInt NumberOfBlocksX = 0, NumberOfBlocksY = 0, NumberOfBlocksZ = 0;
++    UnsignedInt NumberOfSectorsInBlockX = 0, NumberOfSectorsInBlockY = 0, NumberOfSectorsInBlockZ = 0;
++    UnsignedInt HaloOfBlockX = 0, HaloOfBlockY = 0, HaloOfBlockZ = 0;
++    UnsignedInt BlocksInSuperBlockInEachDimension = 2;
++    UnsignedInt NumberOfSuperBlocksX = 0, NumberOfSuperBlocksY = 0, NumberOfSuperBlocksZ = 0;
++    UnsignedInt HaloOfSuperBlockX = 0, HaloOfSuperBlockY = 0, HaloOfSuperBlockZ = 0;
++public:
++    std::vector<VoxelSpaceBlockForThreads> Blocks;
++    std::array<std::vector<UnsignedInt>, 8> BlocksOfColor;
++    std::vector<std::vector<UnsignedInt>> BlocksOfSuperBlock;
++    std::array<std::vector<UnsignedInt>, 8> SuperBlocksOfColor;
++public:
++    std::vector<std::uint8_t> RequiredLevelOfReactionAtPosition;        // index = position in ChemicalReactionsManagerObject.ChemicalReactions
++    std::vector<UniqueIdUInt64Type> LastCounterOfParticleUniqueIdOfPrefix;  // survives changes of geometry - ids are never issued twice
++public:
++    std::vector<ParticleNodeHandleType> ParticlesWithoutVoxels;
++    std::vector<ParticleNodeHandleType> ParticlesWithWrongUniqueIds;
++    bool ParticlesAreInBlocks = false;
++public:
++    std::uint64_t Seed = 0;
++    std::uint64_t GlobalStepCounter = 0;
++    UnsignedInt NumberOfStepsInRun = 0;
++    UnsignedInt CurrentStepInRun = 0;
++    UnsignedInt CurrentStage = 0;
++    std::array<UnsignedInt, 8> OrderOfColorsInCurrentStep{ 0, 1, 2, 3, 4, 5, 6, 7 };
++    bool SuperBlocksPhasesActiveInCurrentStep = false;
++    UnsignedInt NumberOfWorkerThreads = 0;
++    CellEngineVoxelSimulationSpace* WorkerSimulationSpaceForSerialPhase = nullptr;
++    std::uint64_t SeedGivenInOptions = 0;
++public:
++    UnsignedInt FormerSizeOfSpace = 0, FormerSizeOfBlockX = 0, FormerSizeOfBlockY = 0, FormerSizeOfBlockZ = 0;
++    UnsignedInt MaximalExtentOfParticlesX = 1, MaximalExtentOfParticlesY = 1, MaximalExtentOfParticlesZ = 1;
++public:
++    alignas(64) std::atomic<UnsignedInt> NextWorkItemIndex{ 0 };
++    alignas(64) std::atomic<bool> WorkForSuperBlocksExists{ false };
++    alignas(64) std::atomic<bool> WorkForSerialPhaseExists{ false };
++public:
++    std::vector<VoxelSpaceBlocksWorkerData> WorkersData;
++    VoxelSpaceBlocksRunStatistics RunStatistics;
++};
++
++#endif

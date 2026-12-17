@@ -1,0 +1,441 @@
+diff --git a/CellEngineProject/CellEngineBasicParallelTasksExecutionData.h b/CellEngineProject/CellEngineBasicParallelTasksExecutionData.h
+index 0d6e4b8..e8943e3 100644
+--- a/CellEngineProject/CellEngineBasicParallelTasksExecutionData.h
++++ b/CellEngineProject/CellEngineBasicParallelTasksExecutionData.h
+@@ -148,7 +148,9 @@ protected:
+     ParticlesDetailedContainer<Particle> ParticlesForThreads;
+ public:
+     UnsignedInt NumberOfDNAParticles;
+-    UnsignedInt NumberOfAllParticlesInMPISimulation;
++    // [VOXEL THREADS 2026-12] FIX (additional): was not initialized - SetZeroForAllParallelExecutionVariables prints it at the start of every run in threads
++    // (it is set only in MPI mode), so the log showed a random number. Before: UnsignedInt NumberOfAllParticlesInMPISimulation;
++    UnsignedInt NumberOfAllParticlesInMPISimulation = 0;
+ public:
+     UnsignedInt NumberOfParticlesMovedInDiffusion = 0;
+     UnsignedInt NumberOfParticlesMovedInDiffusionWithinInOneSectorWithinOneParallelTask = 0;
+diff --git a/CellEngineProject/CellEngineChemicalReactionsInBasicSimulationSpace.cpp b/CellEngineProject/CellEngineChemicalReactionsInBasicSimulationSpace.cpp
+index 5c0de80..60adc2f 100644
+--- a/CellEngineProject/CellEngineChemicalReactionsInBasicSimulationSpace.cpp
++++ b/CellEngineProject/CellEngineChemicalReactionsInBasicSimulationSpace.cpp
+@@ -23,6 +23,23 @@ void CellEngineChemicalReactionsInBasicSimulationSpace::EraseParticleChosenForRe
+ 
+         DEBUG_LOG(LoggersManagerObject.Log(STREAM("Centers - X = " << to_string(ParticleObjectToBeErased.Center.X) << " Y = " << to_string(ParticleObjectToBeErased.Center.Y) << " Z = " << to_string(ParticleObjectToBeErased.Center.Z) << endl));)
+ 
++        // [VOXEL THREADS 2026-12] FIX (ERROR 4 OF 5): links of the reactant and of its partners are saved before RemoveParticle cuts them (see CancelChemicalReaction).
++        // ParticlesBackup is empty for the first reactant of every reaction - then links saved for the former reaction are not needed any more.
++        if (ParticlesBackup.empty() == true)
++            LinksOfParticlesBeforeReaction.clear();
++        if (ParticleObjectToBeErased.Prev != nullptr || ParticleObjectToBeErased.Next != nullptr || ParticleObjectToBeErased.PairedNucleotidePtr != nullptr || ParticleObjectToBeErased.LinkedParticlesPointersList.empty() == false)
++        {
++            SaveLinksOfParticleBeforeReaction(ParticleObjectToBeErased);
++            for (Particle* PartnerPointer : { ParticleObjectToBeErased.Prev, ParticleObjectToBeErased.Next, ParticleObjectToBeErased.PairedNucleotidePtr })
++                if (PartnerPointer != nullptr)
++                    SaveLinksOfParticleBeforeReaction(*PartnerPointer);
++            for (Particle* PartnerPointer : ParticleObjectToBeErased.LinkedParticlesPointersList)
++                if (PartnerPointer != nullptr)
++                    SaveLinksOfParticleBeforeReaction(*PartnerPointer);
++        }
++        if (const auto LinksIterator = ranges::find_if(LinksOfParticlesBeforeReaction, [&ParticleObjectToBeErased](const LinksOfParticleBeforeReaction& Links){ return Links.ParticleUniqueId == ParticleObjectToBeErased.ParticleUniqueId; }); LinksIterator != LinksOfParticlesBeforeReaction.end())
++            LinksIterator->ErasedInReaction = true;
++
+         // [VOXEL THREADS 2026-12] FIX: COPY, NOT MOVE. Before: ParticlesBackup.emplace_back(std::move(ParticleObjectToBeErased));
+         // std::move emptied ParticleObjectToBeErased.ListOfVoxels, so RemoveParticle below could not clear the voxels of the erased reactant
+         // and every executed reaction left "ghost voxels" with the unique id of a particle which does not exist any more (in every mode, not only threads).
+@@ -33,4 +50,58 @@ void CellEngineChemicalReactionsInBasicSimulationSpace::EraseParticleChosenForRe
+         RemovedParticlesInReactions++;
+     }
+     CATCH("erasing particles chosen for reaction and get centers for new products of reaction")
+-}
+\ No newline at end of file
++}
++
++// [VOXEL THREADS 2026-12] FIX (ERROR 4 OF 5): saves all links of a particle, only the first time in the current reaction - later its links may be already cut
++// by erasing of another reactant, and the state before the reaction is needed
++void CellEngineChemicalReactionsInBasicSimulationSpace::SaveLinksOfParticleBeforeReaction(Particle& ParticleObject)
++{
++    try
++    {
++        if (ranges::any_of(LinksOfParticlesBeforeReaction, [&ParticleObject](const LinksOfParticleBeforeReaction& Links){ return Links.ParticleUniqueId == ParticleObject.ParticleUniqueId; }) == false)
++            LinksOfParticlesBeforeReaction.emplace_back(LinksOfParticleBeforeReaction{ ParticleObject.ParticleUniqueId, &ParticleObject, false, ParticleObject.Prev, ParticleObject.Next, ParticleObject.PairedNucleotidePtr, ParticleObject.LinkedParticlesPointersList });
++    }
++    CATCH("saving links of particle before reaction")
++}
++
++// [VOXEL THREADS 2026-12] FIX (ERROR 4 OF 5): called by CancelChemicalReaction after the erased reactants were put back (at new addresses). Copies in ParticlesBackup
++// had pointers from the moment of their erase - one-sided (RemoveParticle had cut the partners' links) or pointing to a partner erased in the same
++// reaction (freed memory). Now every particle whose links were changed by erasing the reactants gets all its links (Prev, Next, PairedNucleotidePtr,
++// LinkedParticlesPointersList - with the same order and null entries) as they were before the reaction, with addresses of restored reactants translated.
++void CellEngineChemicalReactionsInBasicSimulationSpace::RestoreLinksOfParticlesAfterCancelledReaction(const vector<Particle>& ParticlesBackup)
++{
++    try
++    {
++        if (ParticlesBackup.empty() == false)
++        {
++            // erased reactant: address before the reaction -> address now (nullptr if it was not put back - then no link may point to it)
++            vector<pair<Particle*, Particle*>> AddressesNowOfErasedParticles;
++            for (const auto& Links : LinksOfParticlesBeforeReaction)
++                if (Links.ErasedInReaction == true)
++                {
++                    const bool PutBack = ranges::any_of(ParticlesBackup, [&Links](const Particle& ParticleBackupObject){ return ParticleBackupObject.ParticleUniqueId == Links.ParticleUniqueId; });
++                    AddressesNowOfErasedParticles.emplace_back(Links.AddressBeforeReaction, PutBack == true ? &GetParticleFromUniqueId(Links.ParticleUniqueId) : nullptr);
++                }
++            const auto AddressNow = [&AddressesNowOfErasedParticles](Particle* AddressBeforeReaction) -> Particle*
++            {
++                for (const auto& [AddressBefore, AddressAfter] : AddressesNowOfErasedParticles)
++                    if (AddressBeforeReaction == AddressBefore)
++                        return AddressAfter;
++                return AddressBeforeReaction;
++            };
++
++            for (const auto& Links : LinksOfParticlesBeforeReaction)
++                if (Particle* ParticleNowPointer = AddressNow(Links.AddressBeforeReaction); ParticleNowPointer != nullptr)
++                {
++                    ParticleNowPointer->Prev = AddressNow(Links.Prev);
++                    ParticleNowPointer->Next = AddressNow(Links.Next);
++                    ParticleNowPointer->PairedNucleotidePtr = AddressNow(Links.PairedNucleotidePtr);
++                    ParticleNowPointer->LinkedParticlesPointersList.resize(Links.LinkedParticlesPointersList.size());
++                    ranges::transform(Links.LinkedParticlesPointersList, ParticleNowPointer->LinkedParticlesPointersList.begin(), AddressNow);
++                }
++        }
++
++        LinksOfParticlesBeforeReaction.clear();
++    }
++    CATCH("restoring links of particles after cancelled reaction")
++}
+diff --git a/CellEngineProject/CellEngineChemicalReactionsInBasicSimulationSpace.h b/CellEngineProject/CellEngineChemicalReactionsInBasicSimulationSpace.h
+index 1be9ad3..f199329 100644
+--- a/CellEngineProject/CellEngineChemicalReactionsInBasicSimulationSpace.h
++++ b/CellEngineProject/CellEngineChemicalReactionsInBasicSimulationSpace.h
+@@ -25,6 +25,20 @@ public:
+     std::vector<UniqueIdUInt64Type> tRNAUnchargedFoundInProximity;
+ };
+ 
++// [VOXEL THREADS 2026-12] FIX (ERROR 4 OF 5 - cancelled reaction restored reactants with old links): all links of one particle as they were before the reaction
++// changed them - saved for every erased reactant which has links and for its partners, before RemoveParticle cuts the links on both sides.
++// CancelChemicalReaction puts the reactants back at NEW addresses, so the saved pointers are translated: address before the reaction -> address now.
++struct LinksOfParticleBeforeReaction
++{
++    UniqueIdUInt64Type ParticleUniqueId = 0;
++    Particle* AddressBeforeReaction = nullptr;
++    bool ErasedInReaction = false;
++    Particle* Prev = nullptr;
++    Particle* Next = nullptr;
++    Particle* PairedNucleotidePtr = nullptr;
++    std::vector<Particle*> LinkedParticlesPointersList;
++};
++
+ class CellEngineChemicalReactionsInBasicSimulationSpace : virtual public CellEngineBasicParticlesOperations
+ {
+ protected:
+@@ -32,6 +46,12 @@ protected:
+ protected:
+     static bool CompareFitnessOfParticle(const ParticleKindForChemicalReaction& ParticleKindForReactionObject, Particle& ParticleObjectForReaction);
+     void EraseParticleChosenForReactionAndGetCentersForNewProductsOfReaction(UnsignedInt ParticleUniqueIdChosenForReaction, ListOfCentersType &Centers, std::vector<Particle>& ParticlesBackup);
++protected:
++    // [VOXEL THREADS 2026-12] FIX (ERROR 4 OF 5): links of particles changed by erasing reactants of the current reaction (first state of every particle),
++    // cleared when the first reactant of the next reaction is erased (its ParticlesBackup is empty then) and after a cancelled reaction
++    std::vector<LinksOfParticleBeforeReaction> LinksOfParticlesBeforeReaction;
++    void SaveLinksOfParticleBeforeReaction(Particle& ParticleObject);
++    void RestoreLinksOfParticlesAfterCancelledReaction(const std::vector<Particle>& ParticlesBackup);
+ protected:
+     explicit CellEngineChemicalReactionsInBasicSimulationSpace(ParticlesContainer<Particle>& ParticlesParam) : CellEngineBasicParticlesOperations(ParticlesParam)
+     {
+diff --git a/CellEngineProject/CellEngineChemicalReactionsInSimulationSpace.cpp b/CellEngineProject/CellEngineChemicalReactionsInSimulationSpace.cpp
+index dca229c..3b90551 100644
+--- a/CellEngineProject/CellEngineChemicalReactionsInSimulationSpace.cpp
++++ b/CellEngineProject/CellEngineChemicalReactionsInSimulationSpace.cpp
+@@ -134,7 +134,10 @@ void CellEngineChemicalReactionsInSimulationSpace::UpdateFoundNucleotidesForFoun
+         if (CellEngineAminoAcidsManagerObject.IstRNACharged(ParticleObject.ParticleKindId) == true)
+             LocalThreadParticlesInProximityObject.tRNAChargedFoundInProximity.emplace_back(ParticleUniqueId);
+ 
+-        LocalThreadParticlesInProximityObject.ParticlesKindsFoundInProximity[ParticleObject.ParticleKindId]++;
++        // [VOXEL THREADS 2026-12] FIX (ERROR 1 OF 5 - particle kind counted twice): this function is called only from SaveParticleFoundInProximity,
++        // which counts the particle itself - with UpdateNucleotides == true every particle was counted twice, so IsChemicalReactionPossible accepted
++        // e.g. A + A -> ... when only one A was found (the reaction was drawn, then it could not choose 2 particles - a wasted draw, lower rates of possible reactions).
++        // Before: LocalThreadParticlesInProximityObject.ParticlesKindsFoundInProximity[ParticleObject.ParticleKindId]++;
+     }
+     CATCH("updating found nucleotides for found particles in proximity")
+ }
+@@ -174,7 +177,10 @@ bool CellEngineChemicalReactionsInSimulationSpace::FindParticlesInProximityOfSim
+ 
+         MakingZeroSizeForContainersForFoundParticlesInProximity();
+ 
+-        FindParticlesInProximityInSimulationSpaceForSelectedLocalSpace(FoundParticleUniqueIdes, UpdateNucleotides, StartXPosParam, StartYPosParam, StartZPosParam, SizeXParam, SizeYParam, SizeYParam);
++        // [VOXEL THREADS 2026-12] FIX (ERROR 2 OF 5 - SizeY instead of SizeZ): the size of the searched space in Z was SizeYParam
++        // (no difference for cubic sectors; wrong neighbours for particles with different sizes in Y and Z and for non-cubic sectors).
++        // Before: FindParticlesInProximityInSimulationSpaceForSelectedLocalSpace(FoundParticleUniqueIdes, UpdateNucleotides, StartXPosParam, StartYPosParam, StartZPosParam, SizeXParam, SizeYParam, SizeYParam);
++        FindParticlesInProximityInSimulationSpaceForSelectedLocalSpace(FoundParticleUniqueIdes, UpdateNucleotides, StartXPosParam, StartYPosParam, StartZPosParam, SizeXParam, SizeYParam, SizeZParam);
+ 
+         DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM(endl << "Number of Particles Kinds Found In Proximity = " << LocalThreadParticlesInProximityObject.ParticlesKindsFoundInProximity.size()));)
+ 
+diff --git a/CellEngineProject/CellEngineNucleicAcidsBasicOperations.h b/CellEngineProject/CellEngineNucleicAcidsBasicOperations.h
+index 3a944dc..cdaba44 100644
+--- a/CellEngineProject/CellEngineNucleicAcidsBasicOperations.h
++++ b/CellEngineProject/CellEngineNucleicAcidsBasicOperations.h
+@@ -174,7 +174,10 @@ protected:
+                 if (LinkedParticlesPointersListObject != nullptr)
+                 {
+                     for (auto &LinkedParticlesPointersListObjectInternal: LinkedParticlesPointersListObject->LinkedParticlesPointersList)
+-                        if (LinkedParticlesPointersListObjectInternal->ParticleUniqueId == ParticleObject.ParticleUniqueId)
++                        // [VOXEL THREADS 2026-12] FIX (additional, found by the test of ERROR 4 OF 5): a null entry in the list of the partner (possible - see
++                        // SetNullToLinkToParticle) was dereferenced - crash when such a partner lost a linked particle.
++                        // Before: if (LinkedParticlesPointersListObjectInternal->ParticleUniqueId == ParticleObject.ParticleUniqueId)
++                        if (LinkedParticlesPointersListObjectInternal != nullptr && LinkedParticlesPointersListObjectInternal->ParticleUniqueId == ParticleObject.ParticleUniqueId)
+                             LinkedParticlesPointersListObjectInternal = nullptr;
+                     erase_if(LinkedParticlesPointersListObject->LinkedParticlesPointersList, [](const Particle *item){ return (item == nullptr); });
+ 
+diff --git a/CellEngineProject/CellEngineSimulationExecutionMeasureTimeStatisticsData.h b/CellEngineProject/CellEngineSimulationExecutionMeasureTimeStatisticsData.h
+index bed9d4e..33bee77 100644
+--- a/CellEngineProject/CellEngineSimulationExecutionMeasureTimeStatisticsData.h
++++ b/CellEngineProject/CellEngineSimulationExecutionMeasureTimeStatisticsData.h
+@@ -3,19 +3,74 @@
+ #define CELL_ENGINE_SIMULATION_EXECUTION_MEASURE_TIME_STATISTICS_DATA_H
+ 
+ #include <chrono>
++#include <array>
++#include <atomic>
++#include <cstdint>
+ 
+ #include "Logger.h"
+ #include "DateTimeUtils.h"
+ 
++// [VOXEL THREADS 2026-12] FIX (ERROR 5 OF 5 - global time statistics written from all threads): sum of durations which many threads can add at the same time.
++// "+=" on a plain duration is read-add-write - two threads at the same moment lose one addition (data race, undefined behaviour, reported
++// by ThreadSanitizer). Every thread adds to its own slot (own cache line, no waiting), reading adds all slots. Used like a duration:
++// "+= duration", "= zero" and conversion to the duration type expected by GetDurationTimeInOneLine.
++class ThreadSafeDurationSum
++{
++public:
++    using DurationType = std::common_type_t<std::chrono::duration<long, std::ratio<1, 1000000000>>, std::chrono::duration<long, std::ratio<1, 1000000000>>>;
++private:
++    static constexpr std::size_t NumberOfSlots = 128;
++    struct alignas(64) SlotForThread
++    {
++        std::atomic<std::int64_t> Nanoseconds{ 0 };
++    };
++    std::array<SlotForThread, NumberOfSlots> Slots{};
++private:
++    static std::size_t GetSlotOfCurrentThread()
++    {
++        static std::atomic<std::size_t> NextSlotIndex{ 0 };
++        thread_local const std::size_t SlotIndex = NextSlotIndex.fetch_add(1, std::memory_order_relaxed) % NumberOfSlots;
++        return SlotIndex;
++    }
++public:
++    template <class Rep, class Period>
++    ThreadSafeDurationSum& operator+=(const std::chrono::duration<Rep, Period> Duration)
++    {
++        Slots[GetSlotOfCurrentThread()].Nanoseconds.fetch_add(std::chrono::duration_cast<std::chrono::nanoseconds>(Duration).count(), std::memory_order_relaxed);
++        return *this;
++    }
++    template <class Rep, class Period>
++    ThreadSafeDurationSum& operator=(const std::chrono::duration<Rep, Period> Duration)
++    {
++        for (auto& Slot : Slots)
++            Slot.Nanoseconds.store(0, std::memory_order_relaxed);
++        Slots[0].Nanoseconds.store(std::chrono::duration_cast<std::chrono::nanoseconds>(Duration).count(), std::memory_order_relaxed);
++        return *this;
++    }
++    [[nodiscard]] DurationType Get() const
++    {
++        std::int64_t SumOfNanoseconds = 0;
++        for (const auto& Slot : Slots)
++            SumOfNanoseconds += Slot.Nanoseconds.load(std::memory_order_relaxed);
++        return std::chrono::duration_cast<DurationType>(std::chrono::nanoseconds(SumOfNanoseconds));
++    }
++    operator DurationType() const
++    {
++        return Get();
++    }
++};
++
+ class CellEngineSimulationExecutionMeasureTimeStatisticsData
+ {
+ public:
+-    std::common_type_t<std::chrono::duration<long, std::ratio<1, 1000000000>>, std::chrono::duration<long, std::ratio<1, 1000000000>>> ExecutionDurationTimeForFindingParticles { 0 };
+-    std::common_type_t<std::chrono::duration<long, std::ratio<1, 1000000000>>, std::chrono::duration<long, std::ratio<1, 1000000000>>> ExecutionDurationTimeForSavingFoundParticles { 0 };
+-    std::common_type_t<std::chrono::duration<long, std::ratio<1, 1000000000>>, std::chrono::duration<long, std::ratio<1, 1000000000>>> ExecutionDurationTimeForMakingChemicalReactions { 0 };
+-    std::common_type_t<std::chrono::duration<long, std::ratio<1, 1000000000>>, std::chrono::duration<long, std::ratio<1, 1000000000>>> ExecutionDurationTimeForMakingCancelledChemicalReactions { 0 };
+-    std::common_type_t<std::chrono::duration<long, std::ratio<1, 1000000000>>, std::chrono::duration<long, std::ratio<1, 1000000000>>> ExecutionDurationTimeForMakingChemicalReactionsSpecialFunctions { 0 };
+-    std::common_type_t<std::chrono::duration<long, std::ratio<1, 1000000000>>, std::chrono::duration<long, std::ratio<1, 1000000000>>> ExecutionDurationTimeForChoosingParticlesForMakingChemicalReactions { 0 };
++    // [VOXEL THREADS 2026-12] FIX (ERROR 5 OF 5): ThreadSafeDurationSum instead of a plain duration - these sums are added by all threads of the simulation.
++    // Before (every line): std::common_type_t<std::chrono::duration<long, std::ratio<1, 1000000000>>, std::chrono::duration<long, std::ratio<1, 1000000000>>> ExecutionDurationTimeFor... { 0 };
++    ThreadSafeDurationSum ExecutionDurationTimeForFindingParticles;
++    ThreadSafeDurationSum ExecutionDurationTimeForSavingFoundParticles;
++    ThreadSafeDurationSum ExecutionDurationTimeForMakingChemicalReactions;
++    ThreadSafeDurationSum ExecutionDurationTimeForMakingCancelledChemicalReactions;
++    ThreadSafeDurationSum ExecutionDurationTimeForMakingChemicalReactionsSpecialFunctions;
++    ThreadSafeDurationSum ExecutionDurationTimeForChoosingParticlesForMakingChemicalReactions;
+ public:
+     void ZeroMeasureTime()
+     {
+diff --git a/CellEngineProject/CellEngineSimulationParallelTasksExecutionManager.cpp b/CellEngineProject/CellEngineSimulationParallelTasksExecutionManager.cpp
+index b1c4300..27db8a4 100644
+--- a/CellEngineProject/CellEngineSimulationParallelTasksExecutionManager.cpp
++++ b/CellEngineProject/CellEngineSimulationParallelTasksExecutionManager.cpp
+@@ -2580,6 +2580,22 @@ static inline void GetExtentOfProductForVoxelSpaceBlocks(const ListOfVoxelsType&
+     }
+ }
+ 
++// [VOXEL THREADS 2026-12] NEW (with FIX of ERROR 3 OF 5): is the product number ProductIndex of the reaction placed in a random position in the sector? In the random mode
++// always. In the determined mode only a product without its removed reactant (more products than removed reactants) - see MakeChemicalReaction.
++static inline bool IsProductPlacedInRandomPositionForVoxelSpaceBlocks(const ChemicalReaction& ReactionObject, const UnsignedInt ProductIndex)
++{
++    if (CellEngineConfigDataObject.TypeOfReactionsDeterminedByFindingNewPositionForPlacingNewParticles == CellEngineConfigData::TypesOfReactionsDeterminedByFindingNewPositionForPlacingNewParticles::NewParticlePlacedInNewRandomPosition)
++        return true;
++
++    // one center for every removed reactant particle (EraseParticleChosenForReactionAndGetCentersForNewProductsOfReaction)
++    UnsignedInt NumberOfRemovedReactants = 0;
++    for (const auto& ReactantObject : ReactionObject.Reactants)
++        if (ReactantObject.ToRemoveInReaction == true)
++            NumberOfRemovedReactants += ReactantObject.Counter;
++
++    return ProductIndex >= NumberOfRemovedReactants;
++}
++
+ // [VOXEL THREADS 2026-12] NEW: SimulationSpaceSectorBounds from integer start (inclusive) and end (exclusive)
+ static inline SimulationSpaceSectorBounds MakeBoundsForVoxelSpaceBlocks(const UnsignedInt StartX, const UnsignedInt StartY, const UnsignedInt StartZ, const UnsignedInt EndX, const UnsignedInt EndY, const UnsignedInt EndZ)
+ {
+@@ -2675,18 +2691,18 @@ SimulationSpaceSectorBounds CellEngineSimulationParallelTasksExecutionManager::G
+ }
+ 
+ // [VOXEL THREADS 2026-12] NEW: level in which a particle (or a new product) of a given size can be processed safely: 1 - blocks, 2 - super blocks, 3 - serial phase
+-std::uint8_t CellEngineSimulationParallelTasksExecutionManager::GetRequiredLevelOfVoxelsExtentInVoxelSpaceBlocks(const UnsignedInt ExtentX, const UnsignedInt ExtentY, const UnsignedInt ExtentZ, const bool ExtentOfNewProduct) const
++// [VOXEL THREADS 2026-12] CHANGED (with FIX of ERROR 3 OF 5): the last parameter tells directly whether the extent is of a new product placed in a random position
++// (before: ExtentOfNewProduct + global mode of placing) - in the determined mode a product without its removed reactant is placed randomly now
++std::uint8_t CellEngineSimulationParallelTasksExecutionManager::GetRequiredLevelOfVoxelsExtentInVoxelSpaceBlocks(const UnsignedInt ExtentX, const UnsignedInt ExtentY, const UnsignedInt ExtentZ, const bool ExtentOfNewProductPlacedInRandomPosition) const
+ {
+     const auto& State = *VoxelSpaceBlocksState;
+ 
+-    const bool ProductPlacedInRandomPosition = (CellEngineConfigDataObject.TypeOfReactionsDeterminedByFindingNewPositionForPlacingNewParticles == CellEngineConfigData::TypesOfReactionsDeterminedByFindingNewPositionForPlacingNewParticles::NewParticlePlacedInNewRandomPosition);
+-
+     // Particle (or product placed at the center of a reactant): its center is in the block, its voxels are at most Extent / 2 voxels from the center
+     // and it moves by 1 voxel - so Extent / 2 + 1 <= Halo. Product placed in random position: its corner is anywhere in the sector (inside the block)
+     // and its voxels spread Extent - 1 voxels from the corner - so Extent - 1 <= Halo.
+-    const auto Fits = [ExtentOfNewProduct, ProductPlacedInRandomPosition](const UnsignedInt Extent, const UnsignedInt Halo)
++    const auto Fits = [ExtentOfNewProductPlacedInRandomPosition](const UnsignedInt Extent, const UnsignedInt Halo)
+     {
+-        return (ExtentOfNewProduct == true && ProductPlacedInRandomPosition == true) ? (Extent <= Halo + 1) : (Extent / 2 + 1 <= Halo);
++        return ExtentOfNewProductPlacedInRandomPosition == true ? (Extent <= Halo + 1) : (Extent / 2 + 1 <= Halo);
+     };
+ 
+     if (Fits(ExtentX, State.HaloOfBlockX) == true && Fits(ExtentY, State.HaloOfBlockY) == true && Fits(ExtentZ, State.HaloOfBlockZ) == true)
+@@ -3407,28 +3423,30 @@ void CellEngineSimulationParallelTasksExecutionManager::PrepareRequiredLevelsOfC
+ {
+     auto& State = *VoxelSpaceBlocksState;
+ 
+-    const bool ProductPlacedInRandomPosition = (CellEngineConfigDataObject.TypeOfReactionsDeterminedByFindingNewPositionForPlacingNewParticles == CellEngineConfigData::TypesOfReactionsDeterminedByFindingNewPositionForPlacingNewParticles::NewParticlePlacedInNewRandomPosition);
+-
+     // 1. the largest extents of products of reactions and of existing particles decide the size of super blocks
+-    UnsignedInt MaximalExtentOfProductsX = 1, MaximalExtentOfProductsY = 1, MaximalExtentOfProductsZ = 1;
++    // [VOXEL THREADS 2026-12] CHANGED (with FIX of ERROR 3 OF 5): the halo needed by every product is computed by its own placement (center of a reactant or random position),
++    // because in the determined mode a product without its removed reactant is placed randomly now. Before: one placement for all products (by the mode).
++    const auto HaloNeededByProduct = [](const UnsignedInt Extent, const bool PlacedInRandomPosition){ return PlacedInRandomPosition == true ? (Extent > 0 ? Extent - 1 : 0) : Extent / 2 + 1; };
++    UnsignedInt MaximalHaloNeededByProductsX = 0, MaximalHaloNeededByProductsY = 0, MaximalHaloNeededByProductsZ = 0;
+     for (const auto& ReactionObject : ChemicalReactionsManagerObject.ChemicalReactions)
+-        for (const auto& ProductObject : ReactionObject.Products)
+-            if (const auto ParticleKindIterator = ParticlesKindsManagerObject.ParticlesKinds.find(ProductObject.ParticleKindId); ParticleKindIterator != ParticlesKindsManagerObject.ParticlesKinds.end())
++        for (UnsignedInt ProductIndex = 0; ProductIndex < ReactionObject.Products.size(); ProductIndex++)
++            if (const auto ParticleKindIterator = ParticlesKindsManagerObject.ParticlesKinds.find(ReactionObject.Products[ProductIndex].ParticleKindId); ParticleKindIterator != ParticlesKindsManagerObject.ParticlesKinds.end())
+             {
++                const bool PlacedInRandomPosition = IsProductPlacedInRandomPositionForVoxelSpaceBlocks(ReactionObject, ProductIndex);
+                 UnsignedInt ExtentX, ExtentY, ExtentZ;
+-                GetExtentOfProductForVoxelSpaceBlocks(ParticleKindIterator->second.ListOfVoxels, ProductPlacedInRandomPosition, ExtentX, ExtentY, ExtentZ);
+-                MaximalExtentOfProductsX = std::max(MaximalExtentOfProductsX, ExtentX);
+-                MaximalExtentOfProductsY = std::max(MaximalExtentOfProductsY, ExtentY);
+-                MaximalExtentOfProductsZ = std::max(MaximalExtentOfProductsZ, ExtentZ);
++                GetExtentOfProductForVoxelSpaceBlocks(ParticleKindIterator->second.ListOfVoxels, PlacedInRandomPosition, ExtentX, ExtentY, ExtentZ);
++                MaximalHaloNeededByProductsX = std::max(MaximalHaloNeededByProductsX, HaloNeededByProduct(ExtentX, PlacedInRandomPosition));
++                MaximalHaloNeededByProductsY = std::max(MaximalHaloNeededByProductsY, HaloNeededByProduct(ExtentY, PlacedInRandomPosition));
++                MaximalHaloNeededByProductsZ = std::max(MaximalHaloNeededByProductsZ, HaloNeededByProduct(ExtentZ, PlacedInRandomPosition));
+             }
+ 
+-    const auto NeededHalo = [ProductPlacedInRandomPosition](const UnsignedInt MaximalExtentOfParticles, const UnsignedInt MaximalExtentOfProducts)
++    const auto NeededHalo = [](const UnsignedInt MaximalExtentOfParticles, const UnsignedInt MaximalHaloNeededByProducts)
+     {
+-        return std::max(MaximalExtentOfParticles / 2 + 1, ProductPlacedInRandomPosition == true ? (MaximalExtentOfProducts > 0 ? MaximalExtentOfProducts - 1 : 0) : MaximalExtentOfProducts / 2 + 1);
++        return std::max(MaximalExtentOfParticles / 2 + 1, MaximalHaloNeededByProducts);
+     };
+     const auto BlocksForHalo = [](const UnsignedInt Halo, const UnsignedInt HaloOfBlock){ return (Halo + HaloOfBlock - 1) / std::max<UnsignedInt>(HaloOfBlock, 1); };
+ 
+-    const UnsignedInt BlocksInSuperBlock = std::max<UnsignedInt>({ 2, BlocksForHalo(NeededHalo(State.MaximalExtentOfParticlesX, MaximalExtentOfProductsX), State.HaloOfBlockX), BlocksForHalo(NeededHalo(State.MaximalExtentOfParticlesY, MaximalExtentOfProductsY), State.HaloOfBlockY), BlocksForHalo(NeededHalo(State.MaximalExtentOfParticlesZ, MaximalExtentOfProductsZ), State.HaloOfBlockZ) });
++    const UnsignedInt BlocksInSuperBlock = std::max<UnsignedInt>({ 2, BlocksForHalo(NeededHalo(State.MaximalExtentOfParticlesX, MaximalHaloNeededByProductsX), State.HaloOfBlockX), BlocksForHalo(NeededHalo(State.MaximalExtentOfParticlesY, MaximalHaloNeededByProductsY), State.HaloOfBlockY), BlocksForHalo(NeededHalo(State.MaximalExtentOfParticlesZ, MaximalHaloNeededByProductsZ), State.HaloOfBlockZ) });
+ 
+     // 2. super blocks: BlocksInSuperBlock^3 blocks, halo = half of super block, again 8 colors
+     State.BlocksInSuperBlockInEachDimension = BlocksInSuperBlock;
+@@ -3478,12 +3496,14 @@ void CellEngineSimulationParallelTasksExecutionManager::PrepareRequiredLevelsOfC
+                     RequiredLevel = VoxelSpaceBlocksLevelOfSerialPhase;
+         }
+ 
+-        for (const auto& ProductObject : ReactionObject.Products)
+-            if (const auto ParticleKindIterator = ParticlesKindsManagerObject.ParticlesKinds.find(ProductObject.ParticleKindId); ParticleKindIterator != ParticlesKindsManagerObject.ParticlesKinds.end())
++        // [VOXEL THREADS 2026-12] CHANGED (with FIX of ERROR 3 OF 5): placement of every product decided separately (IsProductPlacedInRandomPositionForVoxelSpaceBlocks)
++        for (UnsignedInt ProductIndex = 0; ProductIndex < ReactionObject.Products.size(); ProductIndex++)
++            if (const auto ParticleKindIterator = ParticlesKindsManagerObject.ParticlesKinds.find(ReactionObject.Products[ProductIndex].ParticleKindId); ParticleKindIterator != ParticlesKindsManagerObject.ParticlesKinds.end())
+             {
++                const bool PlacedInRandomPosition = IsProductPlacedInRandomPositionForVoxelSpaceBlocks(ReactionObject, ProductIndex);
+                 UnsignedInt ExtentX, ExtentY, ExtentZ;
+-                GetExtentOfProductForVoxelSpaceBlocks(ParticleKindIterator->second.ListOfVoxels, ProductPlacedInRandomPosition, ExtentX, ExtentY, ExtentZ);
+-                RequiredLevel = std::max(RequiredLevel, GetRequiredLevelOfVoxelsExtentInVoxelSpaceBlocks(ExtentX, ExtentY, ExtentZ, true));
++                GetExtentOfProductForVoxelSpaceBlocks(ParticleKindIterator->second.ListOfVoxels, PlacedInRandomPosition, ExtentX, ExtentY, ExtentZ);
++                RequiredLevel = std::max(RequiredLevel, GetRequiredLevelOfVoxelsExtentInVoxelSpaceBlocks(ExtentX, ExtentY, ExtentZ, PlacedInRandomPosition));
+             }
+             else
+                 RequiredLevel = VoxelSpaceBlocksLevelOfSerialPhase;
+diff --git a/CellEngineProject/CellEngineSimulationParallelTasksExecutionManager.h b/CellEngineProject/CellEngineSimulationParallelTasksExecutionManager.h
+index 6ac2e1f..68d5959 100644
+--- a/CellEngineProject/CellEngineSimulationParallelTasksExecutionManager.h
++++ b/CellEngineProject/CellEngineSimulationParallelTasksExecutionManager.h
+@@ -155,7 +155,8 @@ private:
+     [[nodiscard]] SimulationSpaceSectorBounds GetAllowedRegionOfVoxelSpaceSuperBlock(UnsignedInt SuperBlockIndex) const;                               // exclusive region of a super block
+     [[nodiscard]] SimulationSpaceSectorBounds GetWholeVoxelSpaceAsAllowedRegion() const;                                                               // region of the serial phase
+     [[nodiscard]] std::uint8_t GetRequiredLevelOfParticleInVoxelSpaceBlocks(const Particle& ParticleObject, bool ParticleIsCandidateForReaction) const;   // 1 - blocks, 2 - super blocks, 3 - serial phase
+-    [[nodiscard]] std::uint8_t GetRequiredLevelOfVoxelsExtentInVoxelSpaceBlocks(UnsignedInt ExtentX, UnsignedInt ExtentY, UnsignedInt ExtentZ, bool ExtentOfNewProduct) const;   // level by size
++    // [VOXEL THREADS 2026-12] CHANGED (with FIX of ERROR 3 OF 5): last parameter was "bool ExtentOfNewProduct" - now the placement of the product is given directly
++    [[nodiscard]] std::uint8_t GetRequiredLevelOfVoxelsExtentInVoxelSpaceBlocks(UnsignedInt ExtentX, UnsignedInt ExtentY, UnsignedInt ExtentZ, bool ExtentOfNewProductPlacedInRandomPosition) const;   // level by size
+     void DeferReactionOfSectorOfVoxelSpaceBlock(VoxelSpaceBlockForThreads& Block, UnsignedInt SectorIndexInBlock, UnsignedInt ReactionIdNum, std::uint8_t RequiredLevel, VoxelSpaceBlocksWorkerData& WorkerData);   // reaction -> later level
+     void DeferDiffusionOfParticleOfVoxelSpaceBlock(VoxelSpaceBlockForThreads& Block, UniqueIdUInt64Type ParticleUniqueId, std::uint8_t RequiredLevel, VoxelSpaceBlocksWorkerData& WorkerData);                        // diffusion -> later level
+     [[nodiscard]] std::tuple<SignedInt, SignedInt, SignedInt> GetDiffusionVectorOfParticleInVoxelSpaceBlocks(UniqueIdUInt64Type ParticleUniqueId) const;   // random vector from hash(seed, step, particle)
+diff --git a/CellEngineProject/CellEngineSimulationSpace.cpp b/CellEngineProject/CellEngineSimulationSpace.cpp
+index 1ab65e1..795dec8 100644
+--- a/CellEngineProject/CellEngineSimulationSpace.cpp
++++ b/CellEngineProject/CellEngineSimulationSpace.cpp
+@@ -219,7 +219,10 @@ static void LogParticleData(const UniqueIdUInt64Type ParticleUniqueId, const Uns
+ {
+     LoggersManagerObject.LogUnconditional(STREAM(endl));
+     LoggersManagerObject.LogUnconditional(STREAM("I " << ParticleUniqueId << " " << Centers.size() << " " << CenterIndex << endl));
+-    LoggersManagerObject.LogUnconditional(STREAM("C " << Centers.size() << " " << CenterIndex << " " << Centers[CenterIndex].X << " " << Centers[CenterIndex].Y << " " << Centers[CenterIndex].Z << endl));
++    // [VOXEL THREADS 2026-12] FIX (ERROR 3 OF 5): Centers[CenterIndex] is printed only if it exists (the function is not called anywhere now).
++    // Before: the same line without the condition
++    if (CenterIndex < Centers.size())
++        LoggersManagerObject.LogUnconditional(STREAM("C " << Centers.size() << " " << CenterIndex << " " << Centers[CenterIndex].X << " " << Centers[CenterIndex].Y << " " << Centers[CenterIndex].Z << endl));
+     LoggersManagerObject.LogUnconditional(STREAM("P " << ParticleKindObjectForProduct.XSizeDiv2 << " " << ParticleKindObjectForProduct.YSizeDiv2 << " " << ParticleKindObjectForProduct.ZSizeDiv2 << endl));
+     LoggersManagerObject.LogUnconditional(STREAM("K " << ParticleKindElement.X << " " << ParticleKindElement.Y << " " << ParticleKindElement.Z << endl));
+ }
+@@ -261,6 +264,12 @@ bool CellEngineSimulationSpace::CancelChemicalReaction(const vector<UniqueIdUInt
+             RestoreSpaceForParticle(ParticleBackupObject);
+         }
+ 
++        // [VOXEL THREADS 2026-12] FIX (ERROR 4 OF 5 - cancelled reaction restored reactants with old links): the copies put back above still have pointers
++        // from the moment of their erase - one-sided (RemoveParticle had cut the partners' links) or dangling (partner erased in the same reaction is now
++        // at a new address). All links of the restored reactants and of their partners are set again as they were before the reaction.
++        // Before: nothing (links of the copies were left as they were)
++        RestoreLinksOfParticlesAfterCancelledReaction(ParticlesBackup);
++
+         const auto stop_time = chrono::high_resolution_clock::now();
+ 
+         CellEngineExecutionTimeStatisticsObject.ExecutionDurationTimeForMakingCancelledChemicalReactions += chrono::duration(stop_time - start_time);
+@@ -388,7 +397,12 @@ bool CellEngineSimulationSpace::MakeChemicalReaction(ChemicalReaction& ReactionO
+ 
+             auto& ParticleKindObjectForProduct = ParticlesKindsManagerObject.GetParticleKind(ReactionProduct.ParticleKindId);
+ 
+-            if (CellEngineConfigDataObject.TypeOfReactionsDeterminedByFindingNewPositionForPlacingNewParticles == CellEngineConfigData::TypesOfReactionsDeterminedByFindingNewPositionForPlacingNewParticles::NewParticlePlacedInNewRandomPosition)
++            // [VOXEL THREADS 2026-12] FIX (ERROR 3 OF 5 - Centers[CenterIndex] read past the end): in the determined mode the product number CenterIndex is placed
++            // at the center of the removed reactant number CenterIndex - a reaction with more products than removed reactants (e.g. A -> B + C) read Centers
++            // past the end of the vector (undefined behaviour: garbage position, cancelled reaction or crash). A product without its reactant is now placed
++            // in a random free position in the sector, as in the random mode.
++            // Before: if (CellEngineConfigDataObject.TypeOfReactionsDeterminedByFindingNewPositionForPlacingNewParticles == CellEngineConfigData::TypesOfReactionsDeterminedByFindingNewPositionForPlacingNewParticles::NewParticlePlacedInNewRandomPosition)
++            if (CellEngineConfigDataObject.TypeOfReactionsDeterminedByFindingNewPositionForPlacingNewParticles == CellEngineConfigData::TypesOfReactionsDeterminedByFindingNewPositionForPlacingNewParticles::NewParticlePlacedInNewRandomPosition || CenterIndex >= Centers.size())
+             {
+                 if (PlaceNewProductParticleInSpaceInNewRandomPositionOrCancelReaction(ParticleUniqueId, ParticlesBackup, CreatedParticlesIndexes, CenterIndex, Centers, ParticleKindObjectForProduct, start_time) == false)
+                     return false;

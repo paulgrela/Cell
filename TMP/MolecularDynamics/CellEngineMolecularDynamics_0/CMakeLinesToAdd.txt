@@ -1,0 +1,45 @@
+# ---------------------------------------------------------------------------------------------------------------------------------
+# Lines for CellEngineProject/CMakeLists.txt and CellEngineProject/HeliosCMakeLists.txt
+# Add them to the list of sources of the CellEngineProject target, next to the old mds/CellEngineMolecularDynamicsSimulationForceField*.cpp lines.
+# The module is in the namespace CellEngineMDS, so it does not collide with the old ForceField1..4 files; they can stay or be removed.
+# ---------------------------------------------------------------------------------------------------------------------------------
+	mds/CellEngineMolecularDynamicsSimulationTypes.h
+	mds/CellEngineMolecularDynamicsSimulationEnvironmentConstants.h
+	mds/CellEngineMolecularDynamicsSimulationForceFieldParameters.h
+	mds/CellEngineMolecularDynamicsSimulationParticlesProvider.h
+	mds/CellEngineMolecularDynamicsSimulationParallelExecution.h
+	mds/CellEngineMolecularDynamicsSimulationParallelExecution.cpp
+	mds/CellEngineMolecularDynamicsSimulationParallelExecutionMPI.h
+	mds/CellEngineMolecularDynamicsSimulationParallelExecutionMPI.cpp
+	mds/CellEngineMolecularDynamicsSimulationNeighborList.h
+	mds/CellEngineMolecularDynamicsSimulationNeighborList.cpp
+	mds/CellEngineMolecularDynamicsSimulationSystemBuilder.h
+	mds/CellEngineMolecularDynamicsSimulationSystemBuilder.cpp
+	mds/CellEngineMolecularDynamicsSimulationForceEngine.h
+	mds/CellEngineMolecularDynamicsSimulationForceEngine.cpp
+	mds/CellEngineMolecularDynamicsSimulationFlexibleMolecules.h
+	mds/CellEngineMolecularDynamicsSimulationFlexibleMolecules.cpp
+	mds/CellEngineMolecularDynamicsSimulationRigidBodies.h
+	mds/CellEngineMolecularDynamicsSimulationRigidBodies.cpp
+	mds/CellEngineMolecularDynamicsSimulationCellEngineIntegration.h
+
+# DO NOT add CellEngineMolecularDynamicsSimulationTests.cpp and ...TestsMPI.cpp to the CellEngineProject target: each of them has its own main().
+# Optional separate test programs (put after the definition of the CellEngineProject target):
+
+set(MDS_CORE
+	mds/CellEngineMolecularDynamicsSimulationParallelExecution.cpp
+	mds/CellEngineMolecularDynamicsSimulationNeighborList.cpp
+	mds/CellEngineMolecularDynamicsSimulationSystemBuilder.cpp
+	mds/CellEngineMolecularDynamicsSimulationForceEngine.cpp
+	mds/CellEngineMolecularDynamicsSimulationFlexibleMolecules.cpp
+	mds/CellEngineMolecularDynamicsSimulationRigidBodies.cpp)
+
+find_package(Threads REQUIRED)
+add_executable(MDSTests mds/CellEngineMolecularDynamicsSimulationTests.cpp ${MDS_CORE})
+target_link_libraries(MDSTests Threads::Threads)
+
+add_executable(MDSTestsMPI mds/CellEngineMolecularDynamicsSimulationTestsMPI.cpp mds/CellEngineMolecularDynamicsSimulationParallelExecutionMPI.cpp ${MDS_CORE})
+target_link_libraries(MDSTestsMPI Threads::Threads ${MPI_LIBRARIES})
+
+# In CellEngineMain.cpp use MPI_Init_thread(&argc, &argv, MPI_THREAD_FUNNELED, &Provided) instead of MPI_Init when molecular dynamics uses threads
+# inside MPI processes (only the main thread of every process calls MPI).

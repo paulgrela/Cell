@@ -1,0 +1,42 @@
+TEST diffusion only, 4 workers                      workers=4 blocks=512 superblock=3^3 particles 129008->129008 mass 148000->148000 G 8->8 | moves 3277376/3726589 reactions 0/0 deferred R(super/serial)=0/0 D(super/serial)=240/0 special=0 migrated=181567 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=49.29 ms/step=54.4 (serial 0.0 ms) fingerprint=268f788654d7f2b1
+  PASS: voxels and particles consistent
+  PASS: number of particles conserved
+  PASS: pointers Prev/Next valid - particles never copied
+  PASS: particles move (MSD > 5 voxels^2 after 30 steps)
+  PASS: big particles (G, extent 35) diffuse in super blocks phases
+TEST reactions + diffusion, 4 workers               workers=4 blocks=512 superblock=3^3 particles 129008->126305 mass 148000->148000 G 8->8 | moves 3192357/3673966 reactions 15315/15360 deferred R(super/serial)=2453/2440 D(super/serial)=240/0 special=2225 migrated=179073 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=49.73 ms/step=96.6 (serial 372.7 ms) fingerprint=c21957a74dc343c0
+  PASS: voxels and particles consistent (no ghost voxels)
+  PASS: mass conserved by all reactions
+  PASS: number of big particles G conserved (G + A -> G + B)
+  PASS: pointers Prev/Next valid
+  PASS: many reactions executed
+  PASS: reactions with big products / big reactants deferred to super blocks
+  PASS: special / linked reactions executed in serial phase
+TEST determinism, workers = 1                       workers=1 blocks=512 superblock=3^3 particles 129008->127552 mass 148000->148000 G 8->8 | moves 1615578/1846717 reactions 7664/7680 deferred R(super/serial)=1238/1326 D(super/serial)=120/0 special=1111 migrated=91070 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=25.14 ms/step=181.4 (serial 203.9 ms) fingerprint=a9083f9427499244
+  PASS: consistent and mass conserved
+TEST determinism, workers = 2                       workers=2 blocks=512 superblock=3^3 particles 129008->127552 mass 148000->148000 G 8->8 | moves 1615578/1846717 reactions 7664/7680 deferred R(super/serial)=1238/1326 D(super/serial)=120/0 special=1111 migrated=91070 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=25.14 ms/step=100.1 (serial 199.2 ms) fingerprint=a9083f9427499244
+  PASS: consistent and mass conserved
+TEST determinism, workers = 3                       workers=3 blocks=512 superblock=3^3 particles 129008->127552 mass 148000->148000 G 8->8 | moves 1615578/1846717 reactions 7664/7680 deferred R(super/serial)=1238/1326 D(super/serial)=120/0 special=1111 migrated=91070 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=25.14 ms/step=100.6 (serial 197.8 ms) fingerprint=a9083f9427499244
+  PASS: consistent and mass conserved
+TEST determinism, workers = 4                       workers=4 blocks=512 superblock=3^3 particles 129008->127552 mass 148000->148000 G 8->8 | moves 1615578/1846717 reactions 7664/7680 deferred R(super/serial)=1238/1326 D(super/serial)=120/0 special=1111 migrated=91070 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=25.14 ms/step=105.6 (serial 207.8 ms) fingerprint=a9083f9427499244
+  PASS: consistent and mass conserved
+  PASS: IDENTICAL RESULT FOR 1, 2, 3 AND 4 THREADS
+TEST 3 runs x 5 steps, particles kept in blocks     workers=2 blocks=512 superblock=3^3 particles 129008->127552 mass 148000->148000 G 8->8 | moves 1615578/1846717 reactions 7664/7680 deferred R(super/serial)=1238/1326 D(super/serial)=120/0 special=1111 migrated=91070 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=25.14 ms/step=92.2 (serial 177.1 ms) fingerprint=a9083f9427499244
+TEST 1 run x 15 steps                               workers=2 blocks=512 superblock=3^3 particles 129008->127552 mass 148000->148000 G 8->8 | moves 1615578/1846717 reactions 7664/7680 deferred R(super/serial)=1238/1326 D(super/serial)=120/0 special=1111 migrated=91070 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=25.14 ms/step=99.9 (serial 194.4 ms) fingerprint=a9083f9427499244
+  PASS: 3 runs of 5 steps == 1 run of 15 steps (state between runs is continued exactly)
+TEST special reactions in parallel (option false)   workers=4 blocks=512 superblock=3^3 particles 129008->127536 mass 148000->148000 G 8->8 | moves 1613062/1844077 reactions 7664/7680 deferred R(super/serial)=1288/0 D(super/serial)=120/0 special=1108 migrated=90791 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=25.13 ms/step=93.0 (serial 0.0 ms) fingerprint=7a877959a43b9c5e
+  PASS: consistent, mass conserved, links valid
+  PASS: nothing deferred to serial phase
+TEST speed, 256^3, workers = 1                      workers=1 blocks=512 superblock=3^3 particles 129008->127162 mass 148000->148000 G 8->8 | moves 2144501/2457066 reactions 10218/10240 deferred R(super/serial)=1688/1476 D(super/serial)=160/0 special=1476 migrated=120591 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=33.32 ms/step=177.6 (serial 230.9 ms) fingerprint=e63f5fa7ced653c7
+TEST speed, 256^3, workers = 2                      workers=2 blocks=512 superblock=3^3 particles 129008->127162 mass 148000->148000 G 8->8 | moves 2144501/2457066 reactions 10218/10240 deferred R(super/serial)=1688/1476 D(super/serial)=160/0 special=1476 migrated=120591 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=33.32 ms/step=97.5 (serial 237.0 ms) fingerprint=e63f5fa7ced653c7
+TEST block64, workers = 1                           workers=1 blocks=64 superblock=2^3 particles 129008->127633 mass 148000->148000 G 8->8 | moves 1614325/1844706 reactions 7667/7680 deferred R(super/serial)=13/1315 D(super/serial)=0/0 special=1122 migrated=39165 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=25.13 ms/step=191.9 (serial 466.0 ms) fingerprint=4f7ccd6b7e900de5
+  PASS: block64: consistent, mass conserved, links valid
+TEST block64, workers = 4                           workers=4 blocks=64 superblock=2^3 particles 129008->127633 mass 148000->148000 G 8->8 | moves 1614325/1844706 reactions 7667/7680 deferred R(super/serial)=13/1315 D(super/serial)=0/0 special=1122 migrated=39165 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=25.13 ms/step=123.6 (serial 484.8 ms) fingerprint=4f7ccd6b7e900de5
+  PASS: block64: consistent, mass conserved, links valid
+  PASS: block64: identical result for 1 and 4 threads
+TEST odd, workers = 1                               workers=1 blocks=343 superblock=3^3 particles 61512->60913 mass 70567->70567 G 3->3 | moves 769504/880216 reactions 4393/5145 deferred R(super/serial)=856/966 D(super/serial)=45/0 special=758 migrated=47586 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=24.92 ms/step=88.1 (serial 149.9 ms) fingerprint=2e694ec031e6b142
+  PASS: odd: consistent, mass conserved, links valid
+TEST odd, workers = 4                               workers=4 blocks=343 superblock=3^3 particles 61512->60913 mass 70567->70567 G 3->3 | moves 769504/880216 reactions 4393/5145 deferred R(super/serial)=856/966 D(super/serial)=45/0 special=758 migrated=47586 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=24.92 ms/step=48.1 (serial 132.0 ms) fingerprint=2e694ec031e6b142
+  PASS: odd: consistent, mass conserved, links valid
+  PASS: odd: identical result for 1 and 4 threads
+ALL TESTS PASSED
