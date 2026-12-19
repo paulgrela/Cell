@@ -25,6 +25,20 @@ public:
     std::vector<UniqueIdUInt64Type> tRNAUnchargedFoundInProximity;
 };
 
+// [VOXEL THREADS 2026-12] FIX (ERROR 4 OF 5 - cancelled reaction restored reactants with old links): all links of one particle as they were before the reaction
+// changed them - saved for every erased reactant which has links and for its partners, before RemoveParticle cuts the links on both sides.
+// CancelChemicalReaction puts the reactants back at NEW addresses, so the saved pointers are translated: address before the reaction -> address now.
+struct LinksOfParticleBeforeReaction
+{
+    UniqueIdUInt64Type ParticleUniqueId = 0;
+    Particle* AddressBeforeReaction = nullptr;
+    bool ErasedInReaction = false;
+    Particle* Prev = nullptr;
+    Particle* Next = nullptr;
+    Particle* PairedNucleotidePtr = nullptr;
+    std::vector<Particle*> LinkedParticlesPointersList;
+};
+
 class CellEngineChemicalReactionsInBasicSimulationSpace : virtual public CellEngineBasicParticlesOperations
 {
 protected:
@@ -32,6 +46,12 @@ protected:
 protected:
     static bool CompareFitnessOfParticle(const ParticleKindForChemicalReaction& ParticleKindForReactionObject, Particle& ParticleObjectForReaction);
     void EraseParticleChosenForReactionAndGetCentersForNewProductsOfReaction(UnsignedInt ParticleUniqueIdChosenForReaction, ListOfCentersType &Centers, std::vector<Particle>& ParticlesBackup);
+protected:
+    // [VOXEL THREADS 2026-12] FIX (ERROR 4 OF 5): links of particles changed by erasing reactants of the current reaction (first state of every particle),
+    // cleared when the first reactant of the next reaction is erased (its ParticlesBackup is empty then) and after a cancelled reaction
+    std::vector<LinksOfParticleBeforeReaction> LinksOfParticlesBeforeReaction;
+    void SaveLinksOfParticleBeforeReaction(Particle& ParticleObject);
+    void RestoreLinksOfParticlesAfterCancelledReaction(const std::vector<Particle>& ParticlesBackup);
 protected:
     explicit CellEngineChemicalReactionsInBasicSimulationSpace(ParticlesContainer<Particle>& ParticlesParam) : CellEngineBasicParticlesOperations(ParticlesParam)
     {

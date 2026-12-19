@@ -219,7 +219,10 @@ static void LogParticleData(const UniqueIdUInt64Type ParticleUniqueId, const Uns
 {
     LoggersManagerObject.LogUnconditional(STREAM(endl));
     LoggersManagerObject.LogUnconditional(STREAM("I " << ParticleUniqueId << " " << Centers.size() << " " << CenterIndex << endl));
-    LoggersManagerObject.LogUnconditional(STREAM("C " << Centers.size() << " " << CenterIndex << " " << Centers[CenterIndex].X << " " << Centers[CenterIndex].Y << " " << Centers[CenterIndex].Z << endl));
+    // [VOXEL THREADS 2026-12] FIX (ERROR 3 OF 5): Centers[CenterIndex] is printed only if it exists (the function is not called anywhere now).
+    // Before: the same line without the condition
+    if (CenterIndex < Centers.size())
+        LoggersManagerObject.LogUnconditional(STREAM("C " << Centers.size() << " " << CenterIndex << " " << Centers[CenterIndex].X << " " << Centers[CenterIndex].Y << " " << Centers[CenterIndex].Z << endl));
     LoggersManagerObject.LogUnconditional(STREAM("P " << ParticleKindObjectForProduct.XSizeDiv2 << " " << ParticleKindObjectForProduct.YSizeDiv2 << " " << ParticleKindObjectForProduct.ZSizeDiv2 << endl));
     LoggersManagerObject.LogUnconditional(STREAM("K " << ParticleKindElement.X << " " << ParticleKindElement.Y << " " << ParticleKindElement.Z << endl));
 }
@@ -252,8 +255,20 @@ bool CellEngineSimulationSpace::CancelChemicalReaction(const vector<UniqueIdUInt
 
         PlaceStr == 'A' ? NumberOfCancelledAReactions++ : NumberOfCancelledBReactions++;
 
-        for (auto& Particle : ParticlesBackup)
-            AddNewParticle(std::move(Particle));
+        // [VOXEL THREADS 2026-12] FIX: the reactants were erased together with their voxels - after putting them back to the container their voxels must be set again,
+        // otherwise they exist as particles but their place in the voxel space is empty and other particles can move into it.
+        // Before: for (auto& Particle : ParticlesBackup) AddNewParticle(std::move(Particle));
+        for (const auto& ParticleBackupObject : ParticlesBackup)
+        {
+            AddNewParticle(ParticleBackupObject);
+            RestoreSpaceForParticle(ParticleBackupObject);
+        }
+
+        // [VOXEL THREADS 2026-12] FIX (ERROR 4 OF 5 - cancelled reaction restored reactants with old links): the copies put back above still have pointers
+        // from the moment of their erase - one-sided (RemoveParticle had cut the partners' links) or dangling (partner erased in the same reaction is now
+        // at a new address). All links of the restored reactants and of their partners are set again as they were before the reaction.
+        // Before: nothing (links of the copies were left as they were)
+        RestoreLinksOfParticlesAfterCancelledReaction(ParticlesBackup);
 
         const auto stop_time = chrono::high_resolution_clock::now();
 
@@ -382,7 +397,12 @@ bool CellEngineSimulationSpace::MakeChemicalReaction(ChemicalReaction& ReactionO
 
             auto& ParticleKindObjectForProduct = ParticlesKindsManagerObject.GetParticleKind(ReactionProduct.ParticleKindId);
 
-            if (CellEngineConfigDataObject.TypeOfReactionsDeterminedByFindingNewPositionForPlacingNewParticles == CellEngineConfigData::TypesOfReactionsDeterminedByFindingNewPositionForPlacingNewParticles::NewParticlePlacedInNewRandomPosition)
+            // [VOXEL THREADS 2026-12] FIX (ERROR 3 OF 5 - Centers[CenterIndex] read past the end): in the determined mode the product number CenterIndex is placed
+            // at the center of the removed reactant number CenterIndex - a reaction with more products than removed reactants (e.g. A -> B + C) read Centers
+            // past the end of the vector (undefined behaviour: garbage position, cancelled reaction or crash). A product without its reactant is now placed
+            // in a random free position in the sector, as in the random mode.
+            // Before: if (CellEngineConfigDataObject.TypeOfReactionsDeterminedByFindingNewPositionForPlacingNewParticles == CellEngineConfigData::TypesOfReactionsDeterminedByFindingNewPositionForPlacingNewParticles::NewParticlePlacedInNewRandomPosition)
+            if (CellEngineConfigDataObject.TypeOfReactionsDeterminedByFindingNewPositionForPlacingNewParticles == CellEngineConfigData::TypesOfReactionsDeterminedByFindingNewPositionForPlacingNewParticles::NewParticlePlacedInNewRandomPosition || CenterIndex >= Centers.size())
             {
                 if (PlaceNewProductParticleInSpaceInNewRandomPositionOrCancelReaction(ParticleUniqueId, ParticlesBackup, CreatedParticlesIndexes, CenterIndex, Centers, ParticleKindObjectForProduct, start_time) == false)
                     return false;

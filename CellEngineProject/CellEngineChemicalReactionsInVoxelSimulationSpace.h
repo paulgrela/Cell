@@ -10,6 +10,7 @@ class CellEngineChemicalReactionsInVoxelSimulationSpace : virtual public CellEng
 {
 protected:
     void ClearSpaceForParticle(Particle& ParticleObject, bool ClearVoxels) override;
+    void RestoreSpaceForParticle(const Particle& ParticleObject) override;    // [VOXEL THREADS 2026-12] NEW: sets voxels of a particle back to its unique id (used by CancelChemicalReaction)
     void MoveParticleNearOtherParticleIfSpaceIsEmptyOrNearSpace(vector<ParticleToBeMovedFromOneSectorToAnotherSector>& ListOfParticlesToChangeSectors, Particle &ParticleObject, const Particle &NewPositionParticleObject, RealType AddX, RealType AddY, RealType AddZ) override;
     void FindParticlesInProximityInSimulationSpaceForSelectedLocalSpace(MainSetType<UnsignedInt>& FoundParticleUniqueIdes, bool UpdateNucleotides, UnsignedInt StartXPosParam, UnsignedInt StartYPosParam, UnsignedInt StartZPosParam, UnsignedInt SizeXParam, UnsignedInt SizeYParam, UnsignedInt SizeZParam) override;
 protected:

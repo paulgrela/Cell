@@ -41,6 +41,7 @@ CellEngineVoxelSimulationSpace::CellEngineVoxelSimulationSpace(ParticlesContaine
             GenomesLines.resize(2);
 
             SpacePointer = malloc(sizeof(Space_2048_2048_2048));
+            OwnsMemoryOfVoxelSpace = true;    // [VOXEL THREADS 2026-12] NEW: only this (main) object frees the voxel space in the destructor
 
             XMinGlobal = YMinGlobal = ZMinGlobal = 10000;
             XMaxGlobal = YMaxGlobal = ZMaxGlobal = 0;
@@ -59,7 +60,11 @@ CellEngineVoxelSimulationSpace::~CellEngineVoxelSimulationSpace()
 {
     try
     {
-        free(SpacePointer);
+        // [VOXEL THREADS 2026-12] FIX: objects of threads only borrow the voxel space of the main object (SpacePointer copied in the constructor),
+        // so only the owner may free it. Before: free(SpacePointer); in every object - double free when thread objects were destroyed.
+        if (OwnsMemoryOfVoxelSpace == true)
+            free(SpacePointer);
+        SpacePointer = nullptr;
     }
     CATCH("execution of destructor of voxel simulation space")
 }
@@ -80,9 +85,126 @@ void CellEngineVoxelSimulationSpace::FillParticleElementsInSpace(const UniqueIdU
         for (const auto& NewPointElement : ParticleKindObjectForProduct.ListOfVoxels)
             FillParticleElementInSpace(ParticleUniqueId, { NewPointElement.X + VectorX, NewPointElement.Y + VectorY, NewPointElement.Z + VectorZ });
 
-        GetMinMaxCoordinatesForParticle<UnsignedInt, vector3_16>(GetParticleFromUniqueId(ParticleUniqueId), &Particle::ListOfVoxels, &ParticleKind::ListOfVoxels, false);
+        // [VOXEL THREADS 2026-12] FIX: center of a new particle. Before: GetMinMaxCoordinatesForParticle<UnsignedInt, vector3_16>(GetParticleFromUniqueId(ParticleUniqueId), ...);
+        Particle& FilledParticleObject = GetParticleFromUniqueId(ParticleUniqueId);
+
+        GetMinMaxCoordinatesForParticle<UnsignedInt, vector3_16>(FilledParticleObject, &Particle::ListOfVoxels, &ParticleKind::ListOfVoxels, false);
+
+        // GetMinMaxCoordinatesForParticle restores the former center, which for a new product is (0,0,0) - the center of a particle in the voxel
+        // space must be the center of the bounding box of its voxels (parallel execution assigns particles to blocks by it and
+        // NewParticlePlacedInPositionDeterminedFromPositionOfFormerReactantParticle places products relative to centers of reactants)
+        FilledParticleObject.Center = GetCenterOfBoundingBoxOfVoxels(FilledParticleObject.ListOfVoxels);
     }
     CATCH("filling particle elements in space")
+}
+
+// [VOXEL THREADS 2026-12] NEW: center of the bounding box of voxels of a particle (in voxel coordinates) - the same value as GetMinMaxCoordinatesForParticle computes.
+// Particles are assigned to blocks of the voxel space by this center.
+vector3_Real32 CellEngineVoxelSimulationSpace::GetCenterOfBoundingBoxOfVoxels(const ListOfVoxelsType& ListOfVoxels)
+{
+    if (ListOfVoxels.empty() == true)
+        return vector3_Real32{ .X = 0, .Y = 0, .Z = 0 };
+
+    UnsignedInt MinX = ListOfVoxels.front().X, MaxX = MinX, MinY = ListOfVoxels.front().Y, MaxY = MinY, MinZ = ListOfVoxels.front().Z, MaxZ = MinZ;
+    for (const auto& [X, Y, Z] : ListOfVoxels)
+    {
+        MinX = min<UnsignedInt>(MinX, X); MaxX = max<UnsignedInt>(MaxX, X);
+        MinY = min<UnsignedInt>(MinY, Y); MaxY = max<UnsignedInt>(MaxY, Y);
+        MinZ = min<UnsignedInt>(MinZ, Z); MaxZ = max<UnsignedInt>(MaxZ, Z);
+    }
+
+    // the same rounding as in GetMinMaxCoordinatesForParticle
+    return vector3_Real32{ .X = static_cast<RealType>(MinX + (MaxX - MinX) / 2), .Y = static_cast<RealType>(MinY + (MaxY - MinY) / 2), .Z = static_cast<RealType>(MinZ + (MaxZ - MinZ) / 2) };
+}
+
+// [VOXEL THREADS 2026-12] NEW: switches this object (object of a worker thread) into processing of one block of the voxel space and sets the exclusive region of the thread
+// (block + halo). While it is active GetBoundsForThreadSector() returns this region, so placing of products of reactions never goes outside of it.
+void CellEngineVoxelSimulationSpace::SetProcessingOfVoxelSpaceBlock(const bool ProcessingOfVoxelSpaceBlockIsActiveParam, const SimulationSpaceSectorBounds& AllowedRegionParam)
+{
+    ProcessingOfVoxelSpaceBlockIsActive = ProcessingOfVoxelSpaceBlockIsActiveParam;
+    AllowedRegionOfCurrentlyProcessedVoxelSpaceBlock = AllowedRegionParam;
+}
+
+// [VOXEL THREADS 2026-12] NEW: diffusion move of one particle by a vector, only if all new voxels are free and lie inside the exclusive region of the current block.
+// It uses the existing MoveParticleByVectorIfVoxelSpaceIsEmptyAndIsInBounds (which now checks bounds before reading voxels).
+bool CellEngineVoxelSimulationSpace::MoveParticleByVectorInsideAllowedRegionOfVoxelSpaceBlock(Particle& ParticleObject, const SignedInt VectorX, const SignedInt VectorY, const SignedInt VectorZ)
+{
+    const SimulationSpaceSectorBounds& Region = AllowedRegionOfCurrentlyProcessedVoxelSpaceBlock;
+
+    return MoveParticleByVectorIfVoxelSpaceIsEmptyAndIsInBounds(ParticleObject, VectorX, VectorY, VectorZ, static_cast<UnsignedInt>(Region.StartXPos), static_cast<UnsignedInt>(Region.StartYPos), static_cast<UnsignedInt>(Region.StartZPos), static_cast<UnsignedInt>(Region.SizeX), static_cast<UnsignedInt>(Region.SizeY), static_cast<UnsignedInt>(Region.SizeZ));
+}
+
+// [VOXEL THREADS 2026-12] NEW: fills the containers of "particles found in proximity" (as FindParticlesInProximityOfSimulationSpaceForSelectedSpace does)
+// from a given list of particles of a sector, and sets the bounds of the sector for placing products of the reaction.
+void CellEngineVoxelSimulationSpace::SetParticlesFoundInProximityForVoxelSpaceBlockSector(const std::vector<UniqueIdUInt64Type>& ParticlesInSector, const SimulationSpaceSectorBounds& SectorBounds)
+{
+    try
+    {
+        // instead of scanning all voxels of the sector - the candidates are the particles of the block whose centers lie in the sector
+        // (a particle occupying many sectors is a candidate only in one of them, so it gets only one chance to react in one step)
+        MakingZeroSizeForContainersForFoundParticlesInProximity();
+
+        FoundParticlesUniqueIdsInVoxelSpaceBlockSector.clear();
+        for (const auto ParticleUniqueId : ParticlesInSector)
+            SaveParticleFoundInProximity(ParticleUniqueId, FoundParticlesUniqueIdsInVoxelSpaceBlockSector, true);
+
+        ActualSimulationSpaceSectorBoundsObject = SectorBounds;
+    }
+    CATCH("setting particles found in proximity for voxel space block sector")
+}
+
+// [VOXEL THREADS 2026-12] NEW: one random reaction in one sector of a block - the equivalent of GenerateOneRandomReactionForSelectedSpace for the parallel execution.
+// The chosen reaction is not executed but returned as deferred (ReactionDeferredToHigherLevel) when it needs a larger exclusive region than the current level has
+// (too large products, or - with option NucleicAcidsAndLinkedParticlesReactionsInSerialPhase - nucleic acids / special functions).
+ResultOfReactionInVoxelSpaceBlockSector CellEngineVoxelSimulationSpace::GenerateOneRandomReactionForVoxelSpaceBlockSector(const std::vector<UniqueIdUInt64Type>& ParticlesInSector, const SimulationSpaceSectorBounds& SectorBounds, const std::vector<std::uint8_t>* RequiredLevelOfReactions, const std::uint8_t CurrentLevel, UnsignedInt& ChosenReactionIdNum, std::uint8_t& RequiredLevelOfChosenReaction)
+{
+    try
+    {
+        PrepareRandomReaction();
+
+        if (ParticlesInSector.empty() == true)
+            return ResultOfReactionInVoxelSpaceBlockSector::NoReactionPossible;
+
+        SetParticlesFoundInProximityForVoxelSpaceBlockSector(ParticlesInSector, SectorBounds);
+
+        // the same choice as in FindAndExecuteRandomReactionProper, but the chosen reaction may be deferred to a level with a larger exclusive region
+        const set<UnsignedInt> PossibleReactionsIdNums = GetAllPossibleReactionsFromParticlesInProximity();
+        if (PossibleReactionsIdNums.empty() == true)
+            return ResultOfReactionInVoxelSpaceBlockSector::NoReactionPossible;
+
+        uniform_int_distribution<UnsignedInt> UniformDistributionObjectUint64t(0, PossibleReactionsIdNums.size() - 1);
+        ChosenReactionIdNum = *next(begin(PossibleReactionsIdNums), static_cast<SignedInt>(GetRandomValue<uniform_int_distribution, UnsignedInt>(UniformDistributionObjectUint64t)));
+
+        if (RequiredLevelOfReactions != nullptr)
+            if (const auto ReactionIter = ChemicalReactionsManagerObject.ChemicalReactionsPosFromId.find(ChosenReactionIdNum); ReactionIter != ChemicalReactionsManagerObject.ChemicalReactionsPosFromId.end() && ReactionIter->second < RequiredLevelOfReactions->size())
+                if ((*RequiredLevelOfReactions)[ReactionIter->second] > CurrentLevel)
+                {
+                    RequiredLevelOfChosenReaction = (*RequiredLevelOfReactions)[ReactionIter->second];
+                    return ResultOfReactionInVoxelSpaceBlockSector::ReactionDeferredToHigherLevel;
+                }
+
+        return FindAndExecuteChosenReaction(ChosenReactionIdNum) == true ? ResultOfReactionInVoxelSpaceBlockSector::ReactionExecuted : ResultOfReactionInVoxelSpaceBlockSector::ReactionNotExecuted;
+    }
+    CATCH("generating one random reaction for voxel space block sector")
+
+    return ResultOfReactionInVoxelSpaceBlockSector::ReactionNotExecuted;
+}
+
+// [VOXEL THREADS 2026-12] NEW: executes a reaction chosen before (deferred from a former level) with the current particles of the sector.
+bool CellEngineVoxelSimulationSpace::ExecuteChosenReactionForVoxelSpaceBlockSector(const std::vector<UniqueIdUInt64Type>& ParticlesInSector, const SimulationSpaceSectorBounds& SectorBounds, const UnsignedInt ReactionIdNum)
+{
+    try
+    {
+        if (ParticlesInSector.empty() == true)
+            return false;
+
+        SetParticlesFoundInProximityForVoxelSpaceBlockSector(ParticlesInSector, SectorBounds);
+
+        return FindAndExecuteChosenReaction(ReactionIdNum);
+    }
+    CATCH("executing chosen reaction for voxel space block sector")
+
+    return false;
 }
 
 void CellEngineVoxelSimulationSpace::FillParticleElementInSpace(const UniqueIdUInt64Type ParticleUniqueId, const vector3_Real32 NewPointElement)
@@ -149,6 +271,10 @@ SimulationSpaceSectorBounds CellEngineVoxelSimulationSpace::GetBoundsForThreadSe
 
     try
     {
+        // [VOXEL THREADS 2026-12] NEW: during parallel processing of a block of the voxel space a thread may touch only voxels of its exclusive region (block + halo)
+        if (ProcessingOfVoxelSpaceBlockIsActive == true)
+            return AllowedRegionOfCurrentlyProcessedVoxelSpaceBlock;
+
         if (CurrentParallelTaskIndex == 0)
             SimulationSpaceSectorBoundsObject.SetParameters(0, 0, 0, CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension, CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension, CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension, CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension, CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension, CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension);
         else
@@ -365,12 +491,22 @@ bool CellEngineVoxelSimulationSpace::MoveParticleByVectorIfSpaceIsEmptyAndIsInBo
 
 bool CellEngineVoxelSimulationSpace::CheckIfSpaceIsEmptyAndIsInBoundsForParticleElementsReactions(const ParticleKind& ParticleKindObjectForProduct, ParticlesContainer<Particle>& ParticlesInSector, const RealType VectorX, const RealType VectorY, const RealType VectorZ, const SimulationSpaceSectorBounds& SimulationSpaceSectorBoundsObjectParam)
 {
-    return CheckFreeSpaceAndBoundsForListOfVoxels(ParticleKindObjectForProduct.ListOfVoxels, VectorX, VectorY, VectorZ, SimulationSpaceSectorBoundsObjectParam);
+    // [VOXEL THREADS 2026-12] FIX: a negative position (product placed from the center of a reactant near the border of the space) is outside of the space,
+    // and conversion of a negative floating point value to an unsigned integer is undefined behaviour.
+    // Before: return CheckFreeSpaceAndBoundsForListOfVoxels(ParticleKindObjectForProduct.ListOfVoxels, VectorX, VectorY, VectorZ, SimulationSpaceSectorBoundsObjectParam);
+    if (VectorX < 0 || VectorY < 0 || VectorZ < 0)
+        return false;
+
+    return CheckFreeSpaceAndBoundsForListOfVoxels(ParticleKindObjectForProduct.ListOfVoxels, static_cast<UnsignedInt>(VectorX), static_cast<UnsignedInt>(VectorY), static_cast<UnsignedInt>(VectorZ), SimulationSpaceSectorBoundsObjectParam);
 }
 
 bool CellEngineVoxelSimulationSpace::CheckIfSpaceIsEmptyAndIsInBoundsForParticleElementsDiffusion(const ParticleKind& ParticleKindObjectForProduct, ParticlesContainer<Particle>& ParticlesInSector, const RealType VectorX, const RealType VectorY, const RealType VectorZ, const SimulationSpaceSectorBounds& SimulationSpaceSectorBoundsObjectParam)
 {
-    return CheckFreeSpaceAndBoundsForListOfVoxels(ParticleKindObjectForProduct.ListOfVoxels, VectorX, VectorY, VectorZ, SimulationSpaceSectorBoundsObjectParam);
+    // [VOXEL THREADS 2026-12] FIX: the same as above for diffusion. Before: return CheckFreeSpaceAndBoundsForListOfVoxels(..., VectorX, VectorY, VectorZ, ...);
+    if (VectorX < 0 || VectorY < 0 || VectorZ < 0)
+        return false;
+
+    return CheckFreeSpaceAndBoundsForListOfVoxels(ParticleKindObjectForProduct.ListOfVoxels, static_cast<UnsignedInt>(VectorX), static_cast<UnsignedInt>(VectorY), static_cast<UnsignedInt>(VectorZ), SimulationSpaceSectorBoundsObjectParam);
 }
 
 template <class T>

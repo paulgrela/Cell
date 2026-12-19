@@ -67,6 +67,16 @@ vmath::vec3 CellEngineColors::GetRandomColor()
 
     try
     {
+        if (CellEngineConfigDataObject.MultiThreaded == true)
+        {
+            // [VOXEL THREADS 2026-12] FIX (NEW BLOCK): many worker threads create new particles (products of reactions) at the same time and every new particle
+            // gets a random color. The member generators below are shared, so their use from many threads is a data race - when MultiThreaded
+            // is true every thread uses its own generator (thread_local). Single threaded behaviour below is unchanged.
+            thread_local std::mt19937_64 ThreadLocalRandomEngineForColors{ std::random_device{}() };
+            thread_local std::uniform_real_distribution<float> ThreadLocalUniformDistributionForColors(0.0f, 1.0f);
+            return vmath::vec3(ThreadLocalUniformDistributionForColors(ThreadLocalRandomEngineForColors), ThreadLocalUniformDistributionForColors(ThreadLocalRandomEngineForColors), ThreadLocalUniformDistributionForColors(ThreadLocalRandomEngineForColors));
+        }
+
         switch (CellEngineConfigDataObject.RandomColorEngineObject)
         {
             case CellEngineConfigData::RandomColorEngineTypes::Rand : ReturnRandomColor = vmath::vec3((float)rand() / static_cast<float>(RAND_MAX), (float)rand() / static_cast<float>(RAND_MAX), (float)rand() / static_cast<float>(RAND_MAX)); break;

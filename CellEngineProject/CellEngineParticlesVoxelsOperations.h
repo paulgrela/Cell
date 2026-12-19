@@ -91,9 +91,18 @@ protected:
     {
         try
         {
+            // [VOXEL THREADS 2026-12] FIX: BOUNDS ARE CHECKED BEFORE THE VOXEL IS READ - so a voxel outside the given bounds is never touched.
+            // It is required by parallel execution (a thread may only read voxels of its own exclusive region given here as bounds).
+            // Before: if (GetSpaceVoxel(X + VectorX, Y + VectorY, Z + VectorZ) != GetZeroSimulationSpaceVoxel() || !(bounds...)) - the voxel was read first.
             for (const auto& [X, Y, Z] : ListOfVoxels)
-                if (GetSpaceVoxel(X + VectorX, Y + VectorY, Z + VectorZ) != GetZeroSimulationSpaceVoxel() || !(static_cast<RealType>(X + VectorX) >= SimulationSpaceSectorBoundsObjectParam.StartXPos && static_cast<RealType>(X + VectorX) < SimulationSpaceSectorBoundsObjectParam.StartXPos + SimulationSpaceSectorBoundsObjectParam.SizeX && static_cast<RealType>(Y + VectorY) >= SimulationSpaceSectorBoundsObjectParam.StartYPos && static_cast<RealType>(Y + VectorY) < SimulationSpaceSectorBoundsObjectParam.StartYPos + SimulationSpaceSectorBoundsObjectParam.SizeY && static_cast<RealType>(Z + VectorZ) >= SimulationSpaceSectorBoundsObjectParam.StartZPos && static_cast<RealType>(Z + VectorZ) < SimulationSpaceSectorBoundsObjectParam.StartZPos + SimulationSpaceSectorBoundsObjectParam.SizeZ))
+            {
+                // [VOXEL THREADS 2026-12] FIX: tested position computed once, then bounds are tested first and the voxel is read only inside the bounds
+                const UnsignedInt TestedPosX = X + VectorX;
+                const UnsignedInt TestedPosY = Y + VectorY;
+                const UnsignedInt TestedPosZ = Z + VectorZ;
+                if (!(static_cast<RealType>(TestedPosX) >= SimulationSpaceSectorBoundsObjectParam.StartXPos && static_cast<RealType>(TestedPosX) < SimulationSpaceSectorBoundsObjectParam.StartXPos + SimulationSpaceSectorBoundsObjectParam.SizeX && static_cast<RealType>(TestedPosY) >= SimulationSpaceSectorBoundsObjectParam.StartYPos && static_cast<RealType>(TestedPosY) < SimulationSpaceSectorBoundsObjectParam.StartYPos + SimulationSpaceSectorBoundsObjectParam.SizeY && static_cast<RealType>(TestedPosZ) >= SimulationSpaceSectorBoundsObjectParam.StartZPos && static_cast<RealType>(TestedPosZ) < SimulationSpaceSectorBoundsObjectParam.StartZPos + SimulationSpaceSectorBoundsObjectParam.SizeZ) || GetSpaceVoxel(TestedPosX, TestedPosY, TestedPosZ) != GetZeroSimulationSpaceVoxel())
                     return false;
+            }
         }
         CATCH("checking free space for list of voxels")
 
@@ -104,12 +113,18 @@ protected:
     {
         try
         {
+            // [VOXEL THREADS 2026-12] FIX: BOUNDS ARE CHECKED BEFORE THE VOXEL IS READ - for X = 0 and VectorX = -1 the unsigned TestedPosX wraps around to a huge value,
+            // the former order read such a voxel far outside the space before the bounds check rejected it (and in parallel execution a thread
+            // must not read voxels outside of its exclusive region). Before: if ((GetSpaceVoxel(...) != 0 && GetSpaceVoxel(...) != Id) || !(bounds...))
             for (const auto& [X, Y, Z] : ParticleObject.ListOfVoxels)
             {
                 const UnsignedInt TestedPosX = X + VectorX;
                 const UnsignedInt TestedPosY = Y + VectorY;
                 const UnsignedInt TestedPosZ = Z + VectorZ;
-                if ((GetSpaceVoxel(TestedPosX, TestedPosY, TestedPosZ) != GetZeroSimulationSpaceVoxel() && GetSpaceVoxel(TestedPosX, TestedPosY, TestedPosZ) != ParticleObject.ParticleUniqueId) || !(TestedPosX >= StartXPosParam && TestedPosX < StartXPosParam + SizeXParam && TestedPosY >= StartYPosParam && TestedPosY < StartYPosParam + SizeYParam && TestedPosZ >= StartZPosParam && TestedPosZ < StartZPosParam + SizeZParam))
+                // [VOXEL THREADS 2026-12] FIX: first bounds, then the voxel (two separate tests instead of one condition which read the voxel first)
+                if (!(TestedPosX >= StartXPosParam && TestedPosX < StartXPosParam + SizeXParam && TestedPosY >= StartYPosParam && TestedPosY < StartYPosParam + SizeYParam && TestedPosZ >= StartZPosParam && TestedPosZ < StartZPosParam + SizeZParam))
+                    return false;
+                if (const SimulationSpaceVoxel VoxelValue = GetSpaceVoxel(TestedPosX, TestedPosY, TestedPosZ); VoxelValue != GetZeroSimulationSpaceVoxel() && VoxelValue != ParticleObject.ParticleUniqueId)
                     return false;
             }
         }

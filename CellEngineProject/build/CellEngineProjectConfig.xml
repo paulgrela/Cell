@@ -3221,9 +3221,9 @@
 			<NumberOfStepsInSimulationInside>1</NumberOfStepsInSimulationInside>
 			<TypeOfSimulation>1</TypeOfSimulation>
 
-			<NumberOfXParallelTasksInSimulation>2</NumberOfXParallelTasksInSimulation>
-			<NumberOfYParallelTasksInSimulation>2</NumberOfYParallelTasksInSimulation>
-			<NumberOfZParallelTasksInSimulation>2</NumberOfZParallelTasksInSimulation>
+			<NumberOfXParallelTasksInSimulation>4</NumberOfXParallelTasksInSimulation>
+			<NumberOfYParallelTasksInSimulation>4</NumberOfYParallelTasksInSimulation>
+			<NumberOfZParallelTasksInSimulation>4</NumberOfZParallelTasksInSimulation>
 			<SizeOfXInOneParallelTaskInSimulationSpace>512</SizeOfXInOneParallelTaskInSimulationSpace>
 			<SizeOfYInOneParallelTaskInSimulationSpace>512</SizeOfYInOneParallelTaskInSimulationSpace>
 			<SizeOfZInOneParallelTaskInSimulationSpace>512</SizeOfZInOneParallelTaskInSimulationSpace>

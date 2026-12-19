@@ -48,7 +48,7 @@ protected:
 protected:
     void PrepareRandomReaction();
     void FindAndExecuteRandomReactionProper(UnsignedInt MaxNumberOfReactantsParam);
-private:
+protected:    // [VOXEL THREADS 2026-12] CHANGED: was private - now used also by CellEngineVoxelSimulationSpace::GenerateOneRandomReactionForVoxelSpaceBlockSector
     set<UnsignedInt> GetAllPossibleReactionsFromParticlesInProximity();
 public:
     void FindAndExecuteRandomReaction(UnsignedInt MaxNumberOfReactantsParam);

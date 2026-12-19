@@ -20,6 +20,12 @@ public:
     virtual ~CellEngineRandomDeviceEngine() = default;
     void RandomGeneratorSetSeedByRandomDevice();
     void RandomGeneratorSetSeedByTime();
+    // [VOXEL THREADS 2026-12] NEW: seeds mt64R with a given value. Blocks of the voxel space seed it with hash(seed, step, sector) before every reaction,
+    // so the result does not depend on which thread executes the sector (identical results for any number of threads).
+    void RandomGeneratorSetSeed(const std::uint64_t Seed)
+    {
+        mt64R.seed(Seed);
+    }
 public:
     template <template <class T> class U, class T>
     T GetRandomValue(U<T>& UniformDistributionObject);

@@ -134,7 +134,10 @@ void CellEngineChemicalReactionsInSimulationSpace::UpdateFoundNucleotidesForFoun
         if (CellEngineAminoAcidsManagerObject.IstRNACharged(ParticleObject.ParticleKindId) == true)
             LocalThreadParticlesInProximityObject.tRNAChargedFoundInProximity.emplace_back(ParticleUniqueId);
 
-        LocalThreadParticlesInProximityObject.ParticlesKindsFoundInProximity[ParticleObject.ParticleKindId]++;
+        // [VOXEL THREADS 2026-12] FIX (ERROR 1 OF 5 - particle kind counted twice): this function is called only from SaveParticleFoundInProximity,
+        // which counts the particle itself - with UpdateNucleotides == true every particle was counted twice, so IsChemicalReactionPossible accepted
+        // e.g. A + A -> ... when only one A was found (the reaction was drawn, then it could not choose 2 particles - a wasted draw, lower rates of possible reactions).
+        // Before: LocalThreadParticlesInProximityObject.ParticlesKindsFoundInProximity[ParticleObject.ParticleKindId]++;
     }
     CATCH("updating found nucleotides for found particles in proximity")
 }
@@ -174,7 +177,10 @@ bool CellEngineChemicalReactionsInSimulationSpace::FindParticlesInProximityOfSim
 
         MakingZeroSizeForContainersForFoundParticlesInProximity();
 
-        FindParticlesInProximityInSimulationSpaceForSelectedLocalSpace(FoundParticleUniqueIdes, UpdateNucleotides, StartXPosParam, StartYPosParam, StartZPosParam, SizeXParam, SizeYParam, SizeYParam);
+        // [VOXEL THREADS 2026-12] FIX (ERROR 2 OF 5 - SizeY instead of SizeZ): the size of the searched space in Z was SizeYParam
+        // (no difference for cubic sectors; wrong neighbours for particles with different sizes in Y and Z and for non-cubic sectors).
+        // Before: FindParticlesInProximityInSimulationSpaceForSelectedLocalSpace(FoundParticleUniqueIdes, UpdateNucleotides, StartXPosParam, StartYPosParam, StartZPosParam, SizeXParam, SizeYParam, SizeYParam);
+        FindParticlesInProximityInSimulationSpaceForSelectedLocalSpace(FoundParticleUniqueIdes, UpdateNucleotides, StartXPosParam, StartYPosParam, StartZPosParam, SizeXParam, SizeYParam, SizeZParam);
 
         DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM(endl << "Number of Particles Kinds Found In Proximity = " << LocalThreadParticlesInProximityObject.ParticlesKindsFoundInProximity.size()));)
 

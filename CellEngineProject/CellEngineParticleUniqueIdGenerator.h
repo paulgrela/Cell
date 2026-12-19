@@ -32,6 +32,15 @@ public:
         LastIssuedCounter = 0;
     }
 
+    // [VOXEL THREADS 2026-12] NEW: generator with an explicit prefix and last counter. Every block of the voxel space has its own generator with prefix
+    // (block index + 1) << 44, so threads create unique ids of new particles without any synchronization and independently of the number of threads.
+    // The counter is continued from the former run, so no unique id is ever issued twice.
+    void InitializeWithPrefix(const UniqueIdUInt64Type PrefixParam, const UniqueIdUInt64Type LastIssuedCounterParam) noexcept
+    {
+        Prefix = PrefixParam;
+        LastIssuedCounter = LastIssuedCounterParam;
+    }
+
     [[nodiscard]] UniqueIdUInt64Type GetNewParticleUniqueId()
     {
         if (LastIssuedCounter == LastCounterValue) [[unlikely]]

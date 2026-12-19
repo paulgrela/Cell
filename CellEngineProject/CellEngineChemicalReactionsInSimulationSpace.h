@@ -10,6 +10,11 @@ protected:
     UnsignedInt GenerateCombinationsStateNumber{};
 protected:
     virtual void ClearSpaceForParticle(Particle& ParticleObject, bool ClearVoxels) = 0;
+    // [VOXEL THREADS 2026-12] NEW: puts the voxels of a particle back into the space - called by CancelChemicalReaction for every reactant put back into the container
+    // (its voxels were cleared when it was erased). Empty here (full atom space has no voxels), implemented in CellEngineChemicalReactionsInVoxelSimulationSpace.
+    virtual void RestoreSpaceForParticle(const Particle& ParticleObject)
+    {
+    }
 public:
     void RemoveParticle(UniqueIdUInt64Type ParticleUniqueId, bool ClearVoxels, bool CountAllParticlesBool, bool PrintLogs) override;
 protected:

@@ -148,7 +148,9 @@ protected:
     ParticlesDetailedContainer<Particle> ParticlesForThreads;
 public:
     UnsignedInt NumberOfDNAParticles;
-    UnsignedInt NumberOfAllParticlesInMPISimulation;
+    // [VOXEL THREADS 2026-12] FIX (additional): was not initialized - SetZeroForAllParallelExecutionVariables prints it at the start of every run in threads
+    // (it is set only in MPI mode), so the log showed a random number. Before: UnsignedInt NumberOfAllParticlesInMPISimulation;
+    UnsignedInt NumberOfAllParticlesInMPISimulation = 0;
 public:
     UnsignedInt NumberOfParticlesMovedInDiffusion = 0;
     UnsignedInt NumberOfParticlesMovedInDiffusionWithinInOneSectorWithinOneParallelTask = 0;

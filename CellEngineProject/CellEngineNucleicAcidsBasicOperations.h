@@ -174,7 +174,10 @@ protected:
                 if (LinkedParticlesPointersListObject != nullptr)
                 {
                     for (auto &LinkedParticlesPointersListObjectInternal: LinkedParticlesPointersListObject->LinkedParticlesPointersList)
-                        if (LinkedParticlesPointersListObjectInternal->ParticleUniqueId == ParticleObject.ParticleUniqueId)
+                        // [VOXEL THREADS 2026-12] FIX (additional, found by the test of ERROR 4 OF 5): a null entry in the list of the partner (possible - see
+                        // SetNullToLinkToParticle) was dereferenced - crash when such a partner lost a linked particle.
+                        // Before: if (LinkedParticlesPointersListObjectInternal->ParticleUniqueId == ParticleObject.ParticleUniqueId)
+                        if (LinkedParticlesPointersListObjectInternal != nullptr && LinkedParticlesPointersListObjectInternal->ParticleUniqueId == ParticleObject.ParticleUniqueId)
                             LinkedParticlesPointersListObjectInternal = nullptr;
                     erase_if(LinkedParticlesPointersListObject->LinkedParticlesPointersList, [](const Particle *item){ return (item == nullptr); });
 

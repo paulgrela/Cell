@@ -45,3 +45,14 @@ void CellEngineChemicalReactionsInVoxelSimulationSpace::ClearSpaceForParticle(Pa
     }
     CATCH("clearing space for voxel")
 }
+
+// [VOXEL THREADS 2026-12] NEW: opposite of ClearSpaceForParticle - writes the unique id of the particle into all voxels from its ListOfVoxels.
+// Called by CancelChemicalReaction after the erased reactants are added again to the container of particles.
+void CellEngineChemicalReactionsInVoxelSimulationSpace::RestoreSpaceForParticle(const Particle& ParticleObject)
+{
+    try
+    {
+        SetAllVoxelsInListOfVoxelsToValue(ParticleObject.ListOfVoxels, ParticleObject.ParticleUniqueId);
+    }
+    CATCH("restoring space for voxel")
+}
