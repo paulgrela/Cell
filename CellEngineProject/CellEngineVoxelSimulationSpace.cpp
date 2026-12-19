@@ -153,6 +153,33 @@ void CellEngineVoxelSimulationSpace::SetParticlesFoundInProximityForVoxelSpaceBl
     CATCH("setting particles found in proximity for voxel space block sector")
 }
 
+// [VOXEL THREADS 2026-12] NEW: one reaction drawn with equal probability from the reactions possible in this sector
+UnsignedInt CellEngineVoxelSimulationSpace::ChooseOneRandomReactionFromPossibleReactions(const set<UnsignedInt>& PossibleReactionsIdNums)
+{
+    uniform_int_distribution<UnsignedInt> UniformDistributionObjectUint64t(0, PossibleReactionsIdNums.size() - 1);
+
+    return *next(begin(PossibleReactionsIdNums), static_cast<SignedInt>(GetRandomValue<uniform_int_distribution, UnsignedInt>(UniformDistributionObjectUint64t)));
+}
+
+// [VOXEL THREADS 2026-12] NEW: does the chosen reaction need a larger exclusive region than the current level has? Then it is not executed now but deferred
+// to a higher level (its level is given back in RequiredLevelOfChosenReaction).
+bool CellEngineVoxelSimulationSpace::IsChosenReactionDeferredToHigherLevelInVoxelSpaceBlock(const UnsignedInt ChosenReactionIdNum, const std::vector<std::uint8_t>* RequiredLevelOfReactions, const std::uint8_t CurrentLevel, std::uint8_t& RequiredLevelOfChosenReaction)
+{
+    if (RequiredLevelOfReactions == nullptr)
+        return false;
+
+    const auto ReactionIter = ChemicalReactionsManagerObject.ChemicalReactionsPosFromId.find(ChosenReactionIdNum);
+    if (ReactionIter == ChemicalReactionsManagerObject.ChemicalReactionsPosFromId.end() || ReactionIter->second >= RequiredLevelOfReactions->size())
+        return false;
+
+    if ((*RequiredLevelOfReactions)[ReactionIter->second] <= CurrentLevel)
+        return false;
+
+    RequiredLevelOfChosenReaction = (*RequiredLevelOfReactions)[ReactionIter->second];
+
+    return true;
+}
+
 // [VOXEL THREADS 2026-12] NEW: one random reaction in one sector of a block - the equivalent of GenerateOneRandomReactionForSelectedSpace for the parallel execution.
 // The chosen reaction is not executed but returned as deferred (ReactionDeferredToHigherLevel) when it needs a larger exclusive region than the current level has
 // (too large products, or - with option NucleicAcidsAndLinkedParticlesReactionsInSerialPhase - nucleic acids / special functions).
@@ -172,16 +199,10 @@ ResultOfReactionInVoxelSpaceBlockSector CellEngineVoxelSimulationSpace::Generate
         if (PossibleReactionsIdNums.empty() == true)
             return ResultOfReactionInVoxelSpaceBlockSector::NoReactionPossible;
 
-        uniform_int_distribution<UnsignedInt> UniformDistributionObjectUint64t(0, PossibleReactionsIdNums.size() - 1);
-        ChosenReactionIdNum = *next(begin(PossibleReactionsIdNums), static_cast<SignedInt>(GetRandomValue<uniform_int_distribution, UnsignedInt>(UniformDistributionObjectUint64t)));
+        ChosenReactionIdNum = ChooseOneRandomReactionFromPossibleReactions(PossibleReactionsIdNums);
 
-        if (RequiredLevelOfReactions != nullptr)
-            if (const auto ReactionIter = ChemicalReactionsManagerObject.ChemicalReactionsPosFromId.find(ChosenReactionIdNum); ReactionIter != ChemicalReactionsManagerObject.ChemicalReactionsPosFromId.end() && ReactionIter->second < RequiredLevelOfReactions->size())
-                if ((*RequiredLevelOfReactions)[ReactionIter->second] > CurrentLevel)
-                {
-                    RequiredLevelOfChosenReaction = (*RequiredLevelOfReactions)[ReactionIter->second];
-                    return ResultOfReactionInVoxelSpaceBlockSector::ReactionDeferredToHigherLevel;
-                }
+        if (IsChosenReactionDeferredToHigherLevelInVoxelSpaceBlock(ChosenReactionIdNum, RequiredLevelOfReactions, CurrentLevel, RequiredLevelOfChosenReaction) == true)
+            return ResultOfReactionInVoxelSpaceBlockSector::ReactionDeferredToHigherLevel;
 
         return FindAndExecuteChosenReaction(ChosenReactionIdNum) == true ? ResultOfReactionInVoxelSpaceBlockSector::ReactionExecuted : ResultOfReactionInVoxelSpaceBlockSector::ReactionNotExecuted;
     }

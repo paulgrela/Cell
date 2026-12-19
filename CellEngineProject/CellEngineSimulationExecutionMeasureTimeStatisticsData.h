@@ -51,8 +51,8 @@ public:
 };
 
 // [VOXEL THREADS 2026-12] FIX (ERROR 5 OF 5 - global time statistics written from all threads): thread_local - every thread has its own object and adds to it with plain
-// additions, without any synchronization. One thread (also full atom and MPI runs) works exactly as before. The parallel algorithm of voxel space blocks
-// joins the objects of its worker threads in the object of the thread which started the run (AddMeasureTime), after the worker threads have finished.
+// additions, without any synchronization. One thread (also full atom and MPI executions) works exactly as before. The parallel algorithm of voxel space blocks
+// joins the objects of its worker threads in the object of the thread which started the execution (AddMeasureTime), after the worker threads have finished.
 // Before: inline CellEngineSimulationExecutionMeasureTimeStatisticsData CellEngineExecutionTimeStatisticsObject;
 inline thread_local CellEngineSimulationExecutionMeasureTimeStatisticsData CellEngineExecutionTimeStatisticsObject;
 

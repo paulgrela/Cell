@@ -21,18 +21,18 @@
 // process only blocks of one color, so two blocks processed at the same time are always separated by a whole block and the exclusive regions
 // (block + halo of half a block) of all threads are disjoint - no mutex is needed for voxels nor for particles. Particles are kept in maps of blocks.
 
-// options of the algorithm - member VoxelSpaceBlocksOptions of CellEngineSimulationParallelTasksExecutionManager, can be changed before every run
+// options of the algorithm - member VoxelSpaceBlocksOptions of CellEngineSimulationParallelTasksExecutionManager, can be changed before every execution
 struct VoxelSpaceBlocksParallelExecutionOptions
 {
     UnsignedInt NumberOfWorkerThreads = 0;                              // 0 = all thread objects (NumberOfXParallelTasksInSimulation * Y * Z); more is not possible
     UnsignedInt MinimalSizeOfBlock = 0;                                 // 0 = size of reaction sector (32); a block is always a multiple of the reaction sector
     bool NucleicAcidsAndLinkedParticlesReactionsInSerialPhase = true;   // true = DNA / RNA, linked particles and reactions with special functions react in the serial phase
     bool PinWorkerThreadsToCPUs = true;                                 // worker thread w is bound to CellEngineThreadPinning::GetCPUsForThreads()[w]
-    bool JoinReactionsStatisticsAfterRun = true;                        // SavedReactionsMap of workers is added to the main object and cleared
-    bool GatherParticlesToMainContainerAfterRun = true;                 // false = particles stay in blocks for the next run (faster), but main container is empty
-    bool CheckConsistencyOfVoxelSpaceAfterRun = false;                  // debug: O(size of space) check that voxels and particles agree
-    bool PrintStatistics = true;                                        // one summary of the run in the log
-    std::uint64_t Seed = 0;                                             // 0 = random seed; any other value gives runs identical for any number of threads
+    bool JoinReactionsStatisticsAfterExecution = true;                        // SavedReactionsMap of workers is added to the main object and cleared
+    bool GatherParticlesToMainContainerAfterExecution = true;                 // false = particles stay in blocks for the next execution (faster), but main container is empty
+    bool CheckConsistencyOfVoxelSpaceAfterExecution = false;                  // debug: O(size of space) check that voxels and particles agree
+    bool PrintStatistics = true;                                        // one summary of the execution in the log
+    std::uint64_t Seed = 0;                                             // 0 = random seed; any other value gives executions identical for any number of threads
 };
 
 // result of CellEngineVoxelSimulationSpace::GenerateOneRandomReactionForVoxelSpaceBlockSector
@@ -101,7 +101,7 @@ struct alignas(64) VoxelSpaceBlocksWorkerData
     UnsignedInt ErrorsCounter = 0;
 public:
     // [VOXEL THREADS 2026-12] NEW (with FIX of ERROR 5 OF 5): times measured in the worker thread (its own thread_local CellEngineExecutionTimeStatisticsObject),
-    // handed over at the end of the thread and joined by the thread which started the run
+    // handed over at the end of the thread and joined by the thread which started the execution
     CellEngineSimulationExecutionMeasureTimeStatisticsData MeasureTimeStatisticsOfThread;
 public:
     std::vector<std::vector<UniqueIdUInt64Type>> ParticlesInSectorsOfBlock;     // buffers reused by the worker: candidates of every sector of the current block
@@ -110,16 +110,16 @@ public:
     std::vector<UniqueIdUInt64Type> ParticlesInDeferredSector;                  // candidates of a deferred sector
 };
 
-// statistics of one run - sums of counters of all workers (GetStatisticsOfLastRunInVoxelSpaceBlocks)
-struct VoxelSpaceBlocksRunStatistics
+// statistics of one execution - sums of counters of all workers (GetStatisticsOfLastExecutionInVoxelSpaceBlocks)
+struct VoxelSpaceBlocksExecutionStatistics
 {
     UnsignedInt NumberOfSteps = 0;
     UnsignedInt NumberOfWorkerThreads = 0;
     UnsignedInt NumberOfBlocks = 0;
     UnsignedInt SizeOfBlockX = 0, SizeOfBlockY = 0, SizeOfBlockZ = 0;
     UnsignedInt BlocksInSuperBlockInEachDimension = 0;
-    UnsignedInt NumberOfParticlesBeforeRun = 0;
-    UnsignedInt NumberOfParticlesAfterRun = 0;
+    UnsignedInt NumberOfParticlesBeforeExecution = 0;
+    UnsignedInt NumberOfParticlesAfterExecution = 0;
     UnsignedInt DiffusionMovesTried = 0;
     UnsignedInt DiffusionMovesDone = 0;
     UnsignedInt ReactionSectorsTried = 0;
@@ -149,7 +149,7 @@ struct VoxelSpaceBlocksBarrierCompletion
     void operator()() const noexcept;
 };
 
-// whole state of the algorithm - created at the first run and kept between runs (member VoxelSpaceBlocksState of the manager)
+// whole state of the algorithm - created at the first execution and kept between executions (member VoxelSpaceBlocksState of the manager)
 struct VoxelSpaceBlocksStateForThreads
 {
     // geometry
@@ -171,15 +171,15 @@ public:
     std::vector<std::uint8_t> RequiredLevelOfReactionAtPosition;        // index = position in ChemicalReactionsManagerObject.ChemicalReactions
     std::vector<UniqueIdUInt64Type> LastCounterOfParticleUniqueIdOfPrefix;  // survives changes of geometry - ids are never issued twice
 public:
-    std::vector<ParticleNodeHandleType> ParticlesWithoutVoxels;         // kept aside during the run (they have no position), returned by gather
+    std::vector<ParticleNodeHandleType> ParticlesWithoutVoxels;         // kept aside during the execution (they have no position), returned by gather
     std::vector<ParticleNodeHandleType> ParticlesWithWrongUniqueIds;    // key 0 or key != ParticleUniqueId (e.g. created by operator[]), returned by gather
     bool ParticlesAreInBlocks = false;                                  // true between send and gather
 public:
-    // control of a run - changed only before the run or in the completion function of the barrier (when all threads wait)
+    // control of an execution - changed only before the execution or in the completion function of the barrier (when all threads wait)
     std::uint64_t Seed = 0;                                             // seed of all random numbers of the simulation
-    std::uint64_t GlobalStepCounter = 0;                                // number of steps since the seed was set (continues between runs)
-    UnsignedInt NumberOfStepsInRun = 0;
-    UnsignedInt CurrentStepInRun = 0;
+    std::uint64_t GlobalStepCounter = 0;                                // number of steps since the seed was set (continues between executions)
+    UnsignedInt NumberOfStepsInExecution = 0;
+    UnsignedInt CurrentStepInExecution = 0;
     UnsignedInt CurrentStage = 0;                                       // 0..7 blocks phases, 8..15 super blocks phases, 16 and 17 migration passes
     std::array<UnsignedInt, 8> OrderOfColorsInCurrentStep{ 0, 1, 2, 3, 4, 5, 6, 7 };
     bool SuperBlocksPhasesActiveInCurrentStep = false;
@@ -196,7 +196,7 @@ public:
     alignas(64) std::atomic<bool> WorkForSerialPhaseExists{ false };   // something was deferred to the serial phase in this step
 public:
     std::vector<VoxelSpaceBlocksWorkerData> WorkersData;               // one per worker thread
-    VoxelSpaceBlocksRunStatistics RunStatistics;
+    VoxelSpaceBlocksExecutionStatistics ExecutionStatistics;
 };
 
 #endif

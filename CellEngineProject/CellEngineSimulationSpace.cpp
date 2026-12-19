@@ -228,6 +228,64 @@ static void LogParticleData(const UniqueIdUInt64Type ParticleUniqueId, const Uns
 }
 #endif
 
+// [VOXEL THREADS 2026-12] NEW (refactoring): one product of a cancelled reaction is removed from the simulation space and its unique id is saved as cancelled when the option is set
+void CellEngineSimulationSpace::RemoveProductOfCancelledChemicalReaction(const UniqueIdUInt64Type CreatedParticleUniqueId)
+{
+    RemoveParticle(CreatedParticleUniqueId, true, false, true);
+
+    DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.LogOnlyToConsoleUnconditional(STREAM("Current Thread = " << CurrentParallelTaskPos.PosX << " " << CurrentParallelTaskPos.PosY << " "  << CurrentParallelTaskPos.PosZ));)
+
+    if (CellEngineConfigDataObject.GatherCancelledParticlesIndexes == true)
+    {
+        if (CellEngineConfigDataObject.FullAtomMPIParallelProcessesExecution == false && CellEngineConfigDataObject.NonParallelProcessesExecution == false)
+            CellEngineDataFileObjectPointer->CellEngineSimulationSpaceForThreadsObjectsPointer[CurrentParallelTaskPos.PosX][CurrentParallelTaskPos.PosY][CurrentParallelTaskPos.PosZ]->CancelledParticlesIndexes.insert(pair(CreatedParticleUniqueId, CreatedParticleUniqueId));
+        else
+            CancelledParticlesIndexes.insert(pair(CreatedParticleUniqueId, CreatedParticleUniqueId));
+    }
+}
+
+// [VOXEL THREADS 2026-12] NEW (refactoring): the erased reactants of a cancelled reaction are put back into the simulation space, with their voxels and with their links.
+// [VOXEL THREADS 2026-12] FIX: the reactants were erased together with their voxels - after putting them back to the container their voxels must be set again,
+// otherwise they exist as particles but their place in the voxel space is empty and other particles can move into it.
+// Before: for (auto& Particle : ParticlesBackup) AddNewParticle(std::move(Particle));
+// [VOXEL THREADS 2026-12] FIX (ERROR 4 OF 5 - cancelled reaction restored reactants with old links): the copies put back here still have pointers from the moment of their
+// erase - one-sided (RemoveParticle had cut the partners' links) or dangling (a partner erased in the same reaction is now at a new address). All links
+// of the restored reactants and of their partners are set again as they were before the reaction.
+// Before: nothing (links of the copies were left as they were)
+void CellEngineSimulationSpace::RestoreReactantsOfCancelledChemicalReaction(const vector<Particle>& ParticlesBackup)
+{
+    for (const auto& ParticleBackupObject : ParticlesBackup)
+    {
+        AddNewParticle(ParticleBackupObject);
+        RestoreSpaceForParticle(ParticleBackupObject);
+    }
+
+    RestoreLinksOfParticlesAfterCancelledReaction(ParticlesBackup);
+}
+
+// [VOXEL THREADS 2026-12] NEW (refactoring): one product of a reaction is created and placed in the simulation space; when there is no free place for it the whole reaction
+// is cancelled (then false is returned).
+// [VOXEL THREADS 2026-12] FIX (ERROR 3 OF 5 - Centers[CenterIndex] read past the end): in the determined mode the product number CenterIndex is placed at the center of the
+// removed reactant number CenterIndex - a reaction with more products than removed reactants (e.g. A -> B + C) read Centers past the end of the vector
+// (undefined behaviour: garbage position, cancelled reaction or crash). A product without its reactant is now placed in a random free position in the sector,
+// as in the random mode.
+// Before: if (CellEngineConfigDataObject.TypeOfReactionsDeterminedByFindingNewPositionForPlacingNewParticles == CellEngineConfigData::TypesOfReactionsDeterminedByFindingNewPositionForPlacingNewParticles::NewParticlePlacedInNewRandomPosition)
+bool CellEngineSimulationSpace::AddAndPlaceNewProductParticleOfChemicalReactionOrCancelReaction(const ParticleKindForChemicalReaction& ReactionProduct, const vector<Particle>& ParticlesBackup, vector<UniqueIdUInt64Type>& CreatedParticlesIndexes, const UnsignedInt CenterIndex, const ListOfCentersType& Centers, const chrono::high_resolution_clock::time_point start_time)
+{
+    DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.LogUnconditional(STREAM("Product nr = " << to_string(CenterIndex)));)
+
+    const UnsignedInt ParticleUniqueId = AddNewParticle(Particle(GetNewFreeParticleUniqueId(), ReactionProduct.ParticleKindId, 1, -1, 1, 0, CellEngineUseful::GetVector3FormVMathVec3ForColor(CellEngineColorsObject.GetRandomColor())));
+
+    CreatedParticlesIndexes.emplace_back(ParticleUniqueId);
+
+    auto& ParticleKindObjectForProduct = ParticlesKindsManagerObject.GetParticleKind(ReactionProduct.ParticleKindId);
+
+    if (CellEngineConfigDataObject.TypeOfReactionsDeterminedByFindingNewPositionForPlacingNewParticles == CellEngineConfigData::TypesOfReactionsDeterminedByFindingNewPositionForPlacingNewParticles::NewParticlePlacedInNewRandomPosition || CenterIndex >= Centers.size())
+        return PlaceNewProductParticleInSpaceInNewRandomPositionOrCancelReaction(ParticleUniqueId, ParticlesBackup, CreatedParticlesIndexes, CenterIndex, Centers, ParticleKindObjectForProduct, start_time);
+
+    return PlaceNewProductParticleInSpaceDeterminedFromPositionOfFormerReactantParticleOrCancelReaction(ParticleUniqueId, ParticlesBackup, CreatedParticlesIndexes, CenterIndex, Centers, ParticleKindObjectForProduct, start_time);
+}
+
 bool CellEngineSimulationSpace::CancelChemicalReaction(const vector<UniqueIdUInt64Type>& CreatedParticlesIndexes, const ListOfCentersType& Centers, const vector<Particle>& ParticlesBackup, const chrono::high_resolution_clock::time_point start_time, const ParticleKind& ParticleKindObjectForProduct, const char PlaceStr)
 {
     try
@@ -235,19 +293,7 @@ bool CellEngineSimulationSpace::CancelChemicalReaction(const vector<UniqueIdUInt
         DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.LogUnconditional(STREAM("CANCELLED REACTION IN BOUNDS " << PlaceStr << " = " << ActualSimulationSpaceSectorBoundsObject.StartXPos << " " << ActualSimulationSpaceSectorBoundsObject.StartYPos << " "  << ActualSimulationSpaceSectorBoundsObject.StartZPos << " " << ActualSimulationSpaceSectorBoundsObject.EndXPos << " " << ActualSimulationSpaceSectorBoundsObject.EndYPos << " " << ActualSimulationSpaceSectorBoundsObject.EndZPos << " " << ParticleKindObjectForProduct.ListOfVoxels.size() << " " << ParticleKindObjectForProduct.ListOfAtoms.size() << " " << ParticleKindObjectForProduct.ParticleKindId));)
 
         for (const auto& CreatedParticleUniqueId : CreatedParticlesIndexes)
-        {
-            RemoveParticle(CreatedParticleUniqueId, true, false, true);
-
-            DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.LogOnlyToConsoleUnconditional(STREAM("Current Thread = " << CurrentParallelTaskPos.PosX << " " << CurrentParallelTaskPos.PosY << " "  << CurrentParallelTaskPos.PosZ));)
-
-            if (CellEngineConfigDataObject.GatherCancelledParticlesIndexes == true)
-            {
-                if (CellEngineConfigDataObject.FullAtomMPIParallelProcessesExecution == false && CellEngineConfigDataObject.NonParallelProcessesExecution == false)
-                    CellEngineDataFileObjectPointer->CellEngineSimulationSpaceForThreadsObjectsPointer[CurrentParallelTaskPos.PosX][CurrentParallelTaskPos.PosY][CurrentParallelTaskPos.PosZ]->CancelledParticlesIndexes.insert(pair(CreatedParticleUniqueId, CreatedParticleUniqueId));
-                else
-                    CancelledParticlesIndexes.insert(pair(CreatedParticleUniqueId, CreatedParticleUniqueId));
-            }
-        }
+            RemoveProductOfCancelledChemicalReaction(CreatedParticleUniqueId);
 
         NumberOfCancelledReactions++;
         RemovedParticlesInReactions -= ParticlesBackup.size();
@@ -255,20 +301,7 @@ bool CellEngineSimulationSpace::CancelChemicalReaction(const vector<UniqueIdUInt
 
         PlaceStr == 'A' ? NumberOfCancelledAReactions++ : NumberOfCancelledBReactions++;
 
-        // [VOXEL THREADS 2026-12] FIX: the reactants were erased together with their voxels - after putting them back to the container their voxels must be set again,
-        // otherwise they exist as particles but their place in the voxel space is empty and other particles can move into it.
-        // Before: for (auto& Particle : ParticlesBackup) AddNewParticle(std::move(Particle));
-        for (const auto& ParticleBackupObject : ParticlesBackup)
-        {
-            AddNewParticle(ParticleBackupObject);
-            RestoreSpaceForParticle(ParticleBackupObject);
-        }
-
-        // [VOXEL THREADS 2026-12] FIX (ERROR 4 OF 5 - cancelled reaction restored reactants with old links): the copies put back above still have pointers
-        // from the moment of their erase - one-sided (RemoveParticle had cut the partners' links) or dangling (partner erased in the same reaction is now
-        // at a new address). All links of the restored reactants and of their partners are set again as they were before the reaction.
-        // Before: nothing (links of the copies were left as they were)
-        RestoreLinksOfParticlesAfterCancelledReaction(ParticlesBackup);
+        RestoreReactantsOfCancelledChemicalReaction(ParticlesBackup);
 
         const auto stop_time = chrono::high_resolution_clock::now();
 
@@ -389,29 +422,8 @@ bool CellEngineSimulationSpace::MakeChemicalReaction(ChemicalReaction& ReactionO
         UnsignedInt CenterIndex = 0;
         for (const auto& ReactionProduct : ReactionObject.Products)
         {
-            DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.LogUnconditional(STREAM("Product nr = " << to_string(CenterIndex)));)
-
-            UnsignedInt ParticleUniqueId = AddNewParticle(Particle(GetNewFreeParticleUniqueId(), ReactionProduct.ParticleKindId, 1, -1, 1, 0, CellEngineUseful::GetVector3FormVMathVec3ForColor(CellEngineColorsObject.GetRandomColor())));
-
-            CreatedParticlesIndexes.emplace_back(ParticleUniqueId);
-
-            auto& ParticleKindObjectForProduct = ParticlesKindsManagerObject.GetParticleKind(ReactionProduct.ParticleKindId);
-
-            // [VOXEL THREADS 2026-12] FIX (ERROR 3 OF 5 - Centers[CenterIndex] read past the end): in the determined mode the product number CenterIndex is placed
-            // at the center of the removed reactant number CenterIndex - a reaction with more products than removed reactants (e.g. A -> B + C) read Centers
-            // past the end of the vector (undefined behaviour: garbage position, cancelled reaction or crash). A product without its reactant is now placed
-            // in a random free position in the sector, as in the random mode.
-            // Before: if (CellEngineConfigDataObject.TypeOfReactionsDeterminedByFindingNewPositionForPlacingNewParticles == CellEngineConfigData::TypesOfReactionsDeterminedByFindingNewPositionForPlacingNewParticles::NewParticlePlacedInNewRandomPosition)
-            if (CellEngineConfigDataObject.TypeOfReactionsDeterminedByFindingNewPositionForPlacingNewParticles == CellEngineConfigData::TypesOfReactionsDeterminedByFindingNewPositionForPlacingNewParticles::NewParticlePlacedInNewRandomPosition || CenterIndex >= Centers.size())
-            {
-                if (PlaceNewProductParticleInSpaceInNewRandomPositionOrCancelReaction(ParticleUniqueId, ParticlesBackup, CreatedParticlesIndexes, CenterIndex, Centers, ParticleKindObjectForProduct, start_time) == false)
-                    return false;
-            }
-            else
-            {
-                if (PlaceNewProductParticleInSpaceDeterminedFromPositionOfFormerReactantParticleOrCancelReaction(ParticleUniqueId, ParticlesBackup, CreatedParticlesIndexes, CenterIndex, Centers, ParticleKindObjectForProduct, start_time) == false)
-                    return false;
-            }
+            if (AddAndPlaceNewProductParticleOfChemicalReactionOrCancelReaction(ReactionProduct, ParticlesBackup, CreatedParticlesIndexes, CenterIndex, Centers, start_time) == false)
+                return false;
 
             CenterIndex++;
         }

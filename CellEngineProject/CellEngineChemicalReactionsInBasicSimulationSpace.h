@@ -50,8 +50,12 @@ protected:
     // [VOXEL THREADS 2026-12] FIX (ERROR 4 OF 5): links of particles changed by erasing reactants of the current reaction (first state of every particle),
     // cleared when the first reactant of the next reaction is erased (its ParticlesBackup is empty then) and after a cancelled reaction
     std::vector<LinksOfParticleBeforeReaction> LinksOfParticlesBeforeReaction;
+    void SaveLinksOfParticleErasedInReactionAndOfItsPartners(Particle& ParticleObjectToBeErased);
     void SaveLinksOfParticleBeforeReaction(Particle& ParticleObject);
     void RestoreLinksOfParticlesAfterCancelledReaction(const std::vector<Particle>& ParticlesBackup);
+    [[nodiscard]] std::vector<std::pair<Particle*, Particle*>> GetAddressesNowOfParticlesErasedInCancelledReaction(const std::vector<Particle>& ParticlesBackup);
+    [[nodiscard]] static Particle* GetAddressNowOfParticleOfCancelledReaction(const std::vector<std::pair<Particle*, Particle*>>& AddressesNowOfErasedParticles, Particle* AddressBeforeReaction);
+    static void SetLinksOfParticleAsBeforeCancelledReaction(Particle& ParticleObject, const LinksOfParticleBeforeReaction& Links, const std::vector<std::pair<Particle*, Particle*>>& AddressesNowOfErasedParticles);
 protected:
     explicit CellEngineChemicalReactionsInBasicSimulationSpace(ParticlesContainer<Particle>& ParticlesParam) : CellEngineBasicParticlesOperations(ParticlesParam)
     {

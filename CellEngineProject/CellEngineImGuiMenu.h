@@ -920,107 +920,147 @@ public:
         CATCH("modification of reactions operations voxel simulation space parameters menu")
     }
 
+    // [VOXEL THREADS 2026-12] NEW: result of the last check of consistency started from the menu (-1 = not checked since the last execution started from the menu).
+    // Kept in a function, so the buttons of the menu and the text under them use the same value.
+    static long long& ErrorsOfLastConsistencyCheckOfVoxelSpaceBlocks()
+    {
+        static long long ErrorsOfLastConsistencyCheck = -1;
+
+        return ErrorsOfLastConsistencyCheck;
+    }
+
+    // [VOXEL THREADS 2026-12] NEW: title of the group and the warnings - the new buttons must not be mixed with the former buttons of threads, which work on copies of particles
+    static void PrintWarningsOfVoxelSpaceBlocksSimulationMenu()
+    {
+        const ImVec4 WarningColor(1.0f, 0.8f, 0.2f, 1.0f);
+
+        ImGui::Separator();
+        ImGui::Text("NEW: SIMULATION IN VOXEL SPACE BLOCKS (C++ THREADS, NO MUTEXES)");
+        ImGui::Text("Steps = Steps Outside * Steps Inside, type of simulation as above.");
+        ImGui::TextColored(WarningColor, "Do not mix with the former buttons above:");
+        ImGui::TextColored(WarningColor, "- after former START press former GATHER before using these,");
+        ImGui::TextColored(WarningColor, "- after SEND (NEW) press GATHER (NEW) before other buttons.");
+        ImGui::NewLine();
+    }
+
+    // [VOXEL THREADS 2026-12] NEW: number of threads, minimal size of a block, seed and the options of the algorithm (kept in VoxelSpaceBlocksOptions between frames)
+    static void DrawOptionsOfVoxelSpaceBlocksSimulationMenu(VoxelSpaceBlocksParallelExecutionOptions& Options)
+    {
+        static_assert(sizeof(UnsignedInt) == sizeof(ImU64) && sizeof(std::uint64_t) == sizeof(ImU64), "options are edited as ImGuiDataType_U64");
+
+        // number of worker threads - at most the number of thread objects created by CreateSimulationSpaceForParallelExecution
+        const UnsignedInt NumberOfThreadObjects = CellEngineConfigDataObject.NumberOfXParallelTasksInSimulation * CellEngineConfigDataObject.NumberOfYParallelTasksInSimulation * CellEngineConfigDataObject.NumberOfZParallelTasksInSimulation;
+        const UnsignedInt MinimalNumberOfWorkerThreads = 0;
+        ImGui::Text("Number Of Threads (0 = all %llu thread objects from configuration)", static_cast<unsigned long long>(NumberOfThreadObjects));
+        ImGui::DragScalar("Threads##VoxelSpaceBlocks", ImGuiDataType_U64, &Options.NumberOfWorkerThreads, 0.1f, &MinimalNumberOfWorkerThreads, &NumberOfThreadObjects, "%llu", ImGuiSliderFlags_AlwaysClamp);
+
+        const UnsignedInt MinimalSizeOfBlockLowerLimit = 0, MinimalSizeOfBlockUpperLimit = 1024;
+        ImGui::Text("Minimal Size Of Block (0 = sector; rounded up to multiple of sector)");
+        ImGui::DragScalar("Block##VoxelSpaceBlocks", ImGuiDataType_U64, &Options.MinimalSizeOfBlock, 1.0f, &MinimalSizeOfBlockLowerLimit, &MinimalSizeOfBlockUpperLimit, "%llu", ImGuiSliderFlags_AlwaysClamp);
+
+        ImGui::Text("Seed (0 = random; same seed + block = same result for any threads)");
+        ImGui::InputScalar("Seed##VoxelSpaceBlocks", ImGuiDataType_U64, &Options.Seed);
+
+        ImGui::Checkbox("DNA, RNA, linked, special reactions in serial phase##VoxelSpaceBlocks", &Options.NucleicAcidsAndLinkedParticlesReactionsInSerialPhase);
+        ImGui::Checkbox("Gather particles after every execution (to draw them)##VoxelSpaceBlocks", &Options.GatherParticlesToMainContainerAfterExecution);
+        ImGui::Checkbox("Pin threads to CPUs##VoxelSpaceBlocks", &Options.PinWorkerThreadsToCPUs);
+        ImGui::Checkbox("Join reactions statistics after every execution##VoxelSpaceBlocks", &Options.JoinReactionsStatisticsAfterExecution);
+        ImGui::Checkbox("Check consistency after every execution (slow)##VoxelSpaceBlocks", &Options.CheckConsistencyOfVoxelSpaceAfterExecution);
+        ImGui::Checkbox("Print statistics of every execution to log##VoxelSpaceBlocks", &Options.PrintStatistics);
+        ImGui::NewLine();
+    }
+
+    // [VOXEL THREADS 2026-12] NEW: buttons of the algorithm - one button is enough for a normal execution: it sends particles to blocks, makes all steps and gathers them back
+    // (when "Gather particles after every execution" is on). SEND and GATHER are for executions with particles kept in blocks between executions (option switched off).
+    static void DrawButtonsOfVoxelSpaceBlocksSimulationMenu(const UnsignedInt StringLength, int& IDButton)
+    {
+        float Nothing;
+
+        ColorButton(AlignString("MAKE N STEPS IN VOXEL SPACE BLOCKS IN THREADS (NEW)", StringLength).c_str(), Nothing, 0, 0, 0, 4, IDButton, [](float &VariableToChange, const float Step, const float MinValue, const float MaxValue)
+        {
+            CellEngineDataFileObjectPointer->CellEngineVoxelSimulationSpaceObjectPointer->GenerateNStepsOfSimulationInVoxelSpaceBlocksInThreads(CellEngineConfigDataObject.NumberOfStepsInSimulationOutside, CellEngineConfigDataObject.NumberOfStepsInSimulationInside);
+            ErrorsOfLastConsistencyCheckOfVoxelSpaceBlocks() = -1;
+        });
+        ColorButton(AlignString("SEND PARTICLES TO VOXEL SPACE BLOCKS (NEW)", StringLength).c_str(), Nothing, 0, 0, 0, 4, IDButton, [](float &VariableToChange, const float Step, const float MinValue, const float MaxValue)
+        {
+            CellEngineDataFileObjectPointer->CellEngineVoxelSimulationSpaceObjectPointer->SendParticlesFromMainContainerToVoxelSpaceBlocks();
+        });
+        ColorButton(AlignString("GATHER PARTICLES FROM VOXEL SPACE BLOCKS (NEW)", StringLength).c_str(), Nothing, 0, 0, 0, 4, IDButton, [](float &VariableToChange, const float Step, const float MinValue, const float MaxValue)
+        {
+            CellEngineDataFileObjectPointer->CellEngineVoxelSimulationSpaceObjectPointer->GatherParticlesFromVoxelSpaceBlocksToMainContainer();
+        });
+    }
+
+    // [VOXEL THREADS 2026-12] NEW: button of the debug check of voxels and particles with the number of errors of the last check under it
+    static void DrawCheckConsistencyButtonOfVoxelSpaceBlocksSimulationMenu(const UnsignedInt StringLength, int& IDButton)
+    {
+        float Nothing;
+
+        ColorButton(AlignString("CHECK CONSISTENCY OF VOXEL SPACE AND PARTICLES (NEW)", StringLength).c_str(), Nothing, 0, 0, 0, 4, IDButton, [](float &VariableToChange, const float Step, const float MinValue, const float MaxValue)
+        {
+            ErrorsOfLastConsistencyCheckOfVoxelSpaceBlocks() = static_cast<long long>(CellEngineDataFileObjectPointer->CellEngineVoxelSimulationSpaceObjectPointer->CheckConsistencyOfVoxelSpaceAndParticles(true));
+        });
+
+        if (ErrorsOfLastConsistencyCheckOfVoxelSpaceBlocks() >= 0)
+            ImGui::TextColored(ErrorsOfLastConsistencyCheckOfVoxelSpaceBlocks() == 0 ? ImVec4(0.4f, 1.0f, 0.4f, 1.0f) : ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "Last consistency check: %lld errors (details in log)", ErrorsOfLastConsistencyCheckOfVoxelSpaceBlocks());
+    }
+
+    // [VOXEL THREADS 2026-12] NEW: warning shown while the particles are in the blocks - then the main container is empty and nothing is drawn
+    static void PrintStateOfParticlesOfVoxelSpaceBlocksSimulationMenu(const CellEngineVoxelSimulationSpace& VoxelSimulationSpaceObject)
+    {
+        const ImVec4 WarningColor(1.0f, 0.8f, 0.2f, 1.0f);
+
+        if (VoxelSimulationSpaceObject.AreParticlesInVoxelSpaceBlocks() == true)
+        {
+            ImGui::TextColored(WarningColor, "Particles are in voxel space blocks - main container is empty.");
+            ImGui::TextColored(WarningColor, "Press GATHER (NEW) to draw them and before using other buttons.");
+        }
+    }
+
+    // [VOXEL THREADS 2026-12] NEW: statistics of the last execution of the algorithm (the same numbers which are printed to the log)
+    static void PrintStatisticsOfLastExecutionOfVoxelSpaceBlocksSimulationMenu(const VoxelSpaceBlocksExecutionStatistics& Statistics)
+    {
+        const auto U = [](const UnsignedInt Value){ return static_cast<unsigned long long>(Value); };
+
+        ImGui::NewLine();
+        ImGui::Text("LAST EXECUTION: %llu steps, %llu threads, %.1f ms per step", U(Statistics.NumberOfSteps), U(Statistics.NumberOfWorkerThreads), 1000.0 * Statistics.TimeOfSimulationInSeconds / static_cast<double>(Statistics.NumberOfSteps));
+        ImGui::Text("Blocks: %llu of %llux%llux%llu voxels, super block = %llu^3 blocks", U(Statistics.NumberOfBlocks), U(Statistics.SizeOfBlockX), U(Statistics.SizeOfBlockY), U(Statistics.SizeOfBlockZ), U(Statistics.BlocksInSuperBlockInEachDimension));
+        ImGui::Text("Particles: before %llu, after %llu", U(Statistics.NumberOfParticlesBeforeExecution), U(Statistics.NumberOfParticlesAfterExecution));
+        ImGui::Text("Migrated between blocks: %llu (far %llu)", U(Statistics.MigratedParticles), U(Statistics.FarMigratedParticles));
+        ImGui::Text("Diffusion: %llu moves done of %llu tried", U(Statistics.DiffusionMovesDone), U(Statistics.DiffusionMovesTried));
+        ImGui::Text("Reactions: %llu executed in %llu tried sectors", U(Statistics.ReactionsExecuted), U(Statistics.ReactionSectorsTried));
+        ImGui::Text("Deferred reactions: super blocks %llu, serial phase %llu", U(Statistics.ReactionsDeferredToSuperBlocks), U(Statistics.ReactionsDeferredToSerialPhase));
+        ImGui::Text("Deferred diffusion: super blocks %llu, serial phase %llu", U(Statistics.DiffusionDeferredToSuperBlocks), U(Statistics.DiffusionDeferredToSerialPhase));
+        ImGui::Text("Time [s]: simulation %.3f (serial phases %.3f)", Statistics.TimeOfSimulationInSeconds, Statistics.TimeOfSerialPhasesInSeconds);
+        ImGui::Text("Time [s]: sending %.3f, gathering %.3f", Statistics.TimeOfSendingParticlesInSeconds, Statistics.TimeOfGatheringParticlesInSeconds);
+        ImGui::TextColored(Statistics.ErrorsCounter == 0 ? ImVec4(0.4f, 1.0f, 0.4f, 1.0f) : ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "Errors: %llu, corrected centers of particles: %llu", U(Statistics.ErrorsCounter), U(Statistics.CentersCorrected));
+    }
+
     // [VOXEL THREADS 2026-12] NEW: group of controls of the new parallel simulation of the voxel space in colored blocks (C++ threads, no mutexes).
     // Called in SimulationsVoxelSimulationSpaceParametersMenu below the former buttons of threads, which stay unchanged. Number of steps
     // (outside * inside) and type of simulation (reactions / diffusion) are taken from the controls at the top of the same menu.
-    // Options are kept in VoxelSpaceBlocksOptions of the voxel simulation space object, so they stay between frames and between runs.
+    // Options are kept in VoxelSpaceBlocksOptions of the voxel simulation space object, so they stay between frames and between executions.
     // Every line of text has at most about 70 characters - the menu window is about 560 pixels wide (imgui.ini).
     static void VoxelSpaceBlocksSimulationMenu(const UnsignedInt StringLength, int& IDButton)
     {
         try
         {
-            static_assert(sizeof(UnsignedInt) == sizeof(ImU64) && sizeof(std::uint64_t) == sizeof(ImU64), "options are edited as ImGuiDataType_U64");
-
-            float Nothing;
-
-            // result of the last check of consistency (-1 = not checked since the last run started from this menu)
-            static long long ErrorsOfLastConsistencyCheck = -1;
-
             if (CellEngineDataFileObjectPointer == nullptr || CellEngineDataFileObjectPointer->CellEngineVoxelSimulationSpaceObjectPointer == nullptr)
                 return;
 
             auto& VoxelSimulationSpaceObject = *CellEngineDataFileObjectPointer->CellEngineVoxelSimulationSpaceObjectPointer;
-            auto& Options = VoxelSimulationSpaceObject.VoxelSpaceBlocksOptions;
 
-            const ImVec4 WarningColor(1.0f, 0.8f, 0.2f, 1.0f);
-            const ImVec4 ErrorColor(1.0f, 0.3f, 0.3f, 1.0f);
-            const ImVec4 GoodColor(0.4f, 1.0f, 0.4f, 1.0f);
-            const auto U = [](const UnsignedInt Value){ return static_cast<unsigned long long>(Value); };
+            PrintWarningsOfVoxelSpaceBlocksSimulationMenu();
 
-            ImGui::Separator();
-            ImGui::Text("NEW: SIMULATION IN VOXEL SPACE BLOCKS (C++ THREADS, NO MUTEXES)");
-            ImGui::Text("Steps = Steps Outside * Steps Inside, type of simulation as above.");
-            ImGui::TextColored(WarningColor, "Do not mix with the former buttons above:");
-            ImGui::TextColored(WarningColor, "- after former START press former GATHER before using these,");
-            ImGui::TextColored(WarningColor, "- after SEND (NEW) press GATHER (NEW) before other buttons.");
-            ImGui::NewLine();
+            DrawOptionsOfVoxelSpaceBlocksSimulationMenu(VoxelSimulationSpaceObject.VoxelSpaceBlocksOptions);
 
-            // number of worker threads - at most the number of thread objects created by CreateSimulationSpaceForParallelExecution
-            const UnsignedInt NumberOfThreadObjects = CellEngineConfigDataObject.NumberOfXParallelTasksInSimulation * CellEngineConfigDataObject.NumberOfYParallelTasksInSimulation * CellEngineConfigDataObject.NumberOfZParallelTasksInSimulation;
-            const UnsignedInt MinimalNumberOfWorkerThreads = 0;
-            ImGui::Text("Number Of Threads (0 = all %llu thread objects from configuration)", U(NumberOfThreadObjects));
-            ImGui::DragScalar("Threads##VoxelSpaceBlocks", ImGuiDataType_U64, &Options.NumberOfWorkerThreads, 0.1f, &MinimalNumberOfWorkerThreads, &NumberOfThreadObjects, "%llu", ImGuiSliderFlags_AlwaysClamp);
+            DrawButtonsOfVoxelSpaceBlocksSimulationMenu(StringLength, IDButton);
+            DrawCheckConsistencyButtonOfVoxelSpaceBlocksSimulationMenu(StringLength, IDButton);
 
-            const UnsignedInt MinimalSizeOfBlockLowerLimit = 0, MinimalSizeOfBlockUpperLimit = 1024;
-            ImGui::Text("Minimal Size Of Block (0 = sector; rounded up to multiple of sector)");
-            ImGui::DragScalar("Block##VoxelSpaceBlocks", ImGuiDataType_U64, &Options.MinimalSizeOfBlock, 1.0f, &MinimalSizeOfBlockLowerLimit, &MinimalSizeOfBlockUpperLimit, "%llu", ImGuiSliderFlags_AlwaysClamp);
+            PrintStateOfParticlesOfVoxelSpaceBlocksSimulationMenu(VoxelSimulationSpaceObject);
 
-            ImGui::Text("Seed (0 = random; same seed + block = same result for any threads)");
-            ImGui::InputScalar("Seed##VoxelSpaceBlocks", ImGuiDataType_U64, &Options.Seed);
-
-            ImGui::Checkbox("DNA, RNA, linked, special reactions in serial phase##VoxelSpaceBlocks", &Options.NucleicAcidsAndLinkedParticlesReactionsInSerialPhase);
-            ImGui::Checkbox("Gather particles after every run (to draw them)##VoxelSpaceBlocks", &Options.GatherParticlesToMainContainerAfterRun);
-            ImGui::Checkbox("Pin threads to CPUs##VoxelSpaceBlocks", &Options.PinWorkerThreadsToCPUs);
-            ImGui::Checkbox("Join reactions statistics after every run##VoxelSpaceBlocks", &Options.JoinReactionsStatisticsAfterRun);
-            ImGui::Checkbox("Check consistency after every run (slow)##VoxelSpaceBlocks", &Options.CheckConsistencyOfVoxelSpaceAfterRun);
-            ImGui::Checkbox("Print statistics of every run to log##VoxelSpaceBlocks", &Options.PrintStatistics);
-            ImGui::NewLine();
-
-            // one button is enough for a normal run: it sends particles to blocks, makes all steps and gathers them back (when "Gather particles
-            // after every run" is on). SEND and GATHER are for runs with particles kept in blocks between runs (the option switched off).
-            ColorButton(AlignString("MAKE N STEPS IN VOXEL SPACE BLOCKS IN THREADS (NEW)", StringLength).c_str(), Nothing, 0, 0, 0, 4, IDButton, [](float &VariableToChange, const float Step, const float MinValue, const float MaxValue)
-            {
-                CellEngineDataFileObjectPointer->CellEngineVoxelSimulationSpaceObjectPointer->GenerateNStepsOfSimulationInVoxelSpaceBlocksInThreads(CellEngineConfigDataObject.NumberOfStepsInSimulationOutside, CellEngineConfigDataObject.NumberOfStepsInSimulationInside);
-                ErrorsOfLastConsistencyCheck = -1;
-            });
-            ColorButton(AlignString("SEND PARTICLES TO VOXEL SPACE BLOCKS (NEW)", StringLength).c_str(), Nothing, 0, 0, 0, 4, IDButton, [](float &VariableToChange, const float Step, const float MinValue, const float MaxValue)
-            {
-                CellEngineDataFileObjectPointer->CellEngineVoxelSimulationSpaceObjectPointer->SendParticlesFromMainContainerToVoxelSpaceBlocks();
-            });
-            ColorButton(AlignString("GATHER PARTICLES FROM VOXEL SPACE BLOCKS (NEW)", StringLength).c_str(), Nothing, 0, 0, 0, 4, IDButton, [](float &VariableToChange, const float Step, const float MinValue, const float MaxValue)
-            {
-                CellEngineDataFileObjectPointer->CellEngineVoxelSimulationSpaceObjectPointer->GatherParticlesFromVoxelSpaceBlocksToMainContainer();
-            });
-
-            ColorButton(AlignString("CHECK CONSISTENCY OF VOXEL SPACE AND PARTICLES (NEW)", StringLength).c_str(), Nothing, 0, 0, 0, 4, IDButton, [](float &VariableToChange, const float Step, const float MinValue, const float MaxValue)
-            {
-                ErrorsOfLastConsistencyCheck = static_cast<long long>(CellEngineDataFileObjectPointer->CellEngineVoxelSimulationSpaceObjectPointer->CheckConsistencyOfVoxelSpaceAndParticles(true));
-            });
-            if (ErrorsOfLastConsistencyCheck >= 0)
-                ImGui::TextColored(ErrorsOfLastConsistencyCheck == 0 ? GoodColor : ErrorColor, "Last consistency check: %lld errors (details in log)", ErrorsOfLastConsistencyCheck);
-
-            if (VoxelSimulationSpaceObject.AreParticlesInVoxelSpaceBlocks() == true)
-            {
-                ImGui::TextColored(WarningColor, "Particles are in voxel space blocks - main container is empty.");
-                ImGui::TextColored(WarningColor, "Press GATHER (NEW) to draw them and before using other buttons.");
-            }
-
-            // statistics of the last run
-            if (const auto& Statistics = VoxelSimulationSpaceObject.GetStatisticsOfLastRunInVoxelSpaceBlocks(); Statistics.NumberOfSteps > 0)
-            {
-                ImGui::NewLine();
-                ImGui::Text("LAST RUN: %llu steps, %llu threads, %.1f ms per step", U(Statistics.NumberOfSteps), U(Statistics.NumberOfWorkerThreads), 1000.0 * Statistics.TimeOfSimulationInSeconds / static_cast<double>(Statistics.NumberOfSteps));
-                ImGui::Text("Blocks: %llu of %llux%llux%llu voxels, super block = %llu^3 blocks", U(Statistics.NumberOfBlocks), U(Statistics.SizeOfBlockX), U(Statistics.SizeOfBlockY), U(Statistics.SizeOfBlockZ), U(Statistics.BlocksInSuperBlockInEachDimension));
-                ImGui::Text("Particles: before %llu, after %llu", U(Statistics.NumberOfParticlesBeforeRun), U(Statistics.NumberOfParticlesAfterRun));
-                ImGui::Text("Migrated between blocks: %llu (far %llu)", U(Statistics.MigratedParticles), U(Statistics.FarMigratedParticles));
-                ImGui::Text("Diffusion: %llu moves done of %llu tried", U(Statistics.DiffusionMovesDone), U(Statistics.DiffusionMovesTried));
-                ImGui::Text("Reactions: %llu executed in %llu tried sectors", U(Statistics.ReactionsExecuted), U(Statistics.ReactionSectorsTried));
-                ImGui::Text("Deferred reactions: super blocks %llu, serial phase %llu", U(Statistics.ReactionsDeferredToSuperBlocks), U(Statistics.ReactionsDeferredToSerialPhase));
-                ImGui::Text("Deferred diffusion: super blocks %llu, serial phase %llu", U(Statistics.DiffusionDeferredToSuperBlocks), U(Statistics.DiffusionDeferredToSerialPhase));
-                ImGui::Text("Time [s]: simulation %.3f (serial phases %.3f)", Statistics.TimeOfSimulationInSeconds, Statistics.TimeOfSerialPhasesInSeconds);
-                ImGui::Text("Time [s]: sending %.3f, gathering %.3f", Statistics.TimeOfSendingParticlesInSeconds, Statistics.TimeOfGatheringParticlesInSeconds);
-                ImGui::TextColored(Statistics.ErrorsCounter == 0 ? GoodColor : ErrorColor, "Errors: %llu, corrected centers of particles: %llu", U(Statistics.ErrorsCounter), U(Statistics.CentersCorrected));
-            }
+            if (const auto& Statistics = VoxelSimulationSpaceObject.GetStatisticsOfLastExecutionInVoxelSpaceBlocks(); Statistics.NumberOfSteps > 0)
+                PrintStatisticsOfLastExecutionOfVoxelSpaceBlocksSimulationMenu(Statistics);
 
             ImGui::Separator();
         }

@@ -19,6 +19,10 @@ public:
     void RemoveParticle(UniqueIdUInt64Type ParticleUniqueId, bool ClearVoxels, bool CountAllParticlesBool, bool PrintLogs) override;
 protected:
     void MakingZeroSizeForContainersForFoundParticlesInProximity();
+    // [VOXEL THREADS 2026-12] NEW (refactoring): parts of UpdateFoundNucleotidesForFoundParticlesInProximity
+    void SaveFoundNucleotidesWithFreeEndingsInProximity(UnsignedInt ParticleUniqueId, const Particle& ParticleObject);              // free next or previous ending
+    void SaveFoundFreeNucleotidesAndRNANucleotidesInProximity(UnsignedInt ParticleUniqueId, const Particle& ParticleObject);        // free nucleotides and RNA
+    void SaveFoundTransferRNAInProximity(UnsignedInt ParticleUniqueId, const Particle& ParticleObject);                             // charged and uncharged tRNA
     void UpdateFoundNucleotidesForFoundParticlesInProximity(UnsignedInt ParticleUniqueId);
     void PrintInformationAboutFoundParticlesInProximity(const ParallelTaskPosType& CurrentThreadPos);
 protected:

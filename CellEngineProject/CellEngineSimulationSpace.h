@@ -54,6 +54,11 @@ public:
     void FindAndExecuteRandomReaction(UnsignedInt MaxNumberOfReactantsParam);
     bool FindAndExecuteChosenReaction(UnsignedInt ReactionId);
 protected:
+    // [VOXEL THREADS 2026-12] NEW (refactoring): part of MakeChemicalReaction - one product created and placed (or the reaction cancelled)
+    bool AddAndPlaceNewProductParticleOfChemicalReactionOrCancelReaction(const ParticleKindForChemicalReaction& ReactionProduct, const std::vector<Particle>& ParticlesBackup, std::vector<UniqueIdUInt64Type>& CreatedParticlesIndexes, UnsignedInt CenterIndex, const ListOfCentersType& Centers, std::chrono::high_resolution_clock::time_point start_time);
+    // [VOXEL THREADS 2026-12] NEW (refactoring): parts of CancelChemicalReaction
+    void RemoveProductOfCancelledChemicalReaction(UniqueIdUInt64Type CreatedParticleUniqueId);        // one product of the cancelled reaction
+    void RestoreReactantsOfCancelledChemicalReaction(const std::vector<Particle>& ParticlesBackup);   // erased reactants with their voxels and links
     bool CancelChemicalReaction(const vector<UniqueIdUInt64Type>& CreatedParticlesIndexes, const ListOfCentersType& Centers, const vector<Particle>& ParticlesBackup, chrono::high_resolution_clock::time_point start_time, const ParticleKind& ParticleKindObjectForProduct, char PlaceStr);
     bool PlaceNewProductParticleInSpaceDeterminedFromPositionOfFormerReactantParticleOrCancelReaction(UniqueIdUInt64Type ParticleUniqueId, const vector<Particle>& ParticlesBackup, const vector<UniqueIdUInt64Type>& CreatedParticlesIndexes, UnsignedInt CenterIndex, const ListOfCentersType& Centers, ParticleKind& ParticleKindObjectForProduct, chrono::high_resolution_clock::time_point start_time);
     bool PlaceNewProductParticleInSpaceInNewRandomPositionOrCancelReaction(UniqueIdUInt64Type ParticleUniqueId, const vector<Particle>& ParticlesBackup, const vector<UniqueIdUInt64Type>& CreatedParticlesIndexes, UnsignedInt CenterIndex, const ListOfCentersType& Centers, ParticleKind& ParticleKindObjectForProduct, chrono::high_resolution_clock::time_point start_time);

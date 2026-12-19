@@ -35,6 +35,9 @@ public:
     // diffusion move of one particle, only inside the exclusive region and only into free voxels
     bool MoveParticleByVectorInsideAllowedRegionOfVoxelSpaceBlock(Particle& ParticleObject, SignedInt VectorX, SignedInt VectorY, SignedInt VectorZ);
     // one random reaction in one sector (may return the chosen reaction as deferred to a level with a larger exclusive region)
+    // [VOXEL THREADS 2026-12] NEW (refactoring): parts of GenerateOneRandomReactionForVoxelSpaceBlockSector
+    [[nodiscard]] UnsignedInt ChooseOneRandomReactionFromPossibleReactions(const std::set<UnsignedInt>& PossibleReactionsIdNums);                   // one reaction drawn from the possible ones
+    [[nodiscard]] bool IsChosenReactionDeferredToHigherLevelInVoxelSpaceBlock(UnsignedInt ChosenReactionIdNum, const std::vector<std::uint8_t>* RequiredLevelOfReactions, std::uint8_t CurrentLevel, std::uint8_t& RequiredLevelOfChosenReaction);   // needs a larger exclusive region
     ResultOfReactionInVoxelSpaceBlockSector GenerateOneRandomReactionForVoxelSpaceBlockSector(const std::vector<UniqueIdUInt64Type>& ParticlesInSector, const SimulationSpaceSectorBounds& SectorBounds, const std::vector<std::uint8_t>* RequiredLevelOfReactions, std::uint8_t CurrentLevel, UnsignedInt& ChosenReactionIdNum, std::uint8_t& RequiredLevelOfChosenReaction);
     // execution of a reaction chosen before (deferred) with the current particles of the sector
     bool ExecuteChosenReactionForVoxelSpaceBlockSector(const std::vector<UniqueIdUInt64Type>& ParticlesInSector, const SimulationSpaceSectorBounds& SectorBounds, UnsignedInt ReactionIdNum);

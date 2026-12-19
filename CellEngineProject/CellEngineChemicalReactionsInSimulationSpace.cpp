@@ -88,51 +88,68 @@ void CellEngineChemicalReactionsInSimulationSpace::MakingZeroSizeForContainersFo
     CATCH("making zero size for containers for found particles in proximity")
 }
 
+// [VOXEL THREADS 2026-12] NEW (refactoring): nucleotides of DNA or RNA with a free ending (no next or no previous nucleotide) found in proximity
+void CellEngineChemicalReactionsInSimulationSpace::SaveFoundNucleotidesWithFreeEndingsInProximity(const UnsignedInt ParticleUniqueId, const Particle& ParticleObject)
+{
+    if (CellEngineUseful::IsDNAorRNA(ParticleObject.ParticleKindId) && ParticleObject.Next == nullptr && ParticleObject.Prev != nullptr)
+        LocalThreadParticlesInProximityObject.NucleotidesWithFreeNextEndingsFoundInProximity.emplace_back(ParticleUniqueId);
+    if (CellEngineUseful::IsDNAorRNA(ParticleObject.ParticleKindId) && ParticleObject.Prev == nullptr && ParticleObject.Next != nullptr)
+        LocalThreadParticlesInProximityObject.NucleotidesWithFreePrevEndingsFoundInProximity.emplace_back(ParticleUniqueId);
+
+    if (CellEngineUseful::IsDNA(ParticleObject.ParticleKindId) && ParticleObject.Next == nullptr && ParticleObject.Prev != nullptr)
+        LocalThreadParticlesInProximityObject.DNANucleotidesWithFreeNextEndingsFoundInProximity.emplace_back(ParticleUniqueId);
+    if (CellEngineUseful::IsDNA(ParticleObject.ParticleKindId) && ParticleObject.Prev == nullptr && ParticleObject.Next != nullptr)
+        LocalThreadParticlesInProximityObject.DNANucleotidesWithFreePrevEndingsFoundInProximity.emplace_back(ParticleUniqueId);
+}
+
+// [VOXEL THREADS 2026-12] NEW (refactoring): free nucleotides and nucleotides of RNA found in proximity - with RNA in one particle an RNA particle is recognized
+// by its starting sequence, without it every nucleotide without next and previous is free
+void CellEngineChemicalReactionsInSimulationSpace::SaveFoundFreeNucleotidesAndRNANucleotidesInProximity(const UnsignedInt ParticleUniqueId, const Particle& ParticleObject)
+{
+    if (CellEngineConfigDataObject.RNAInOneParticle == false)
+    {
+        if (CellEngineUseful::IsDNAorRNA(ParticleObject.ParticleKindId) && ParticleObject.Next == nullptr && ParticleObject.Prev == nullptr)
+        {
+            LocalThreadParticlesInProximityObject.NucleotidesFreeFoundInProximity.emplace_back(ParticleUniqueId);
+            LocalThreadParticlesInProximityObject.RNANucleotidesFreeFoundInProximity.emplace_back(ParticleUniqueId);
+        }
+        if (CellEngineUseful::IsRNA(ParticleObject.ParticleKindId))
+            LocalThreadParticlesInProximityObject.RNANucleotidesFoundInProximity.emplace_back(ParticleUniqueId);
+    }
+    else
+    {
+        if (CellEngineUseful::IsRNA(ParticleObject.ParticleKindId) && ParticleObject.SequenceStr.substr(0, RNAStartSequence.length()) == RNAStartSequence)
+            LocalThreadParticlesInProximityObject.RNANucleotidesFreeFoundInProximity.emplace_back(ParticleUniqueId);
+        if (CellEngineUseful::IsDNA(ParticleObject.ParticleKindId) && ParticleObject.Next == nullptr && ParticleObject.Prev == nullptr)
+            LocalThreadParticlesInProximityObject.NucleotidesFreeFoundInProximity.emplace_back(ParticleUniqueId);
+        if (CellEngineUseful::IsRNA(ParticleObject.ParticleKindId))
+            LocalThreadParticlesInProximityObject.RNANucleotidesFoundInProximity.emplace_back(ParticleUniqueId);
+    }
+
+    if (CellEngineUseful::IsFreeDNANucleotide(ParticleObject.ParticleKindId) == true)
+        LocalThreadParticlesInProximityObject.DNANucleotidesFullFreeFoundInProximity.emplace_back(ParticleUniqueId);
+    if (CellEngineUseful::IsFreeRNANucleotide(ParticleObject.ParticleKindId) == true)
+        LocalThreadParticlesInProximityObject.RNANucleotidesFullFreeFoundInProximity.emplace_back(ParticleUniqueId);
+}
+
+// [VOXEL THREADS 2026-12] NEW (refactoring): transfer RNA found in proximity - charged with an amino acid or uncharged
+void CellEngineChemicalReactionsInSimulationSpace::SaveFoundTransferRNAInProximity(const UnsignedInt ParticleUniqueId, const Particle& ParticleObject)
+{
+    if (CellEngineAminoAcidsManagerObject.IstRNAUncharged(ParticleObject.ParticleKindId) == true)
+        LocalThreadParticlesInProximityObject.tRNAUnchargedFoundInProximity.emplace_back(ParticleUniqueId);
+    if (CellEngineAminoAcidsManagerObject.IstRNACharged(ParticleObject.ParticleKindId) == true)
+        LocalThreadParticlesInProximityObject.tRNAChargedFoundInProximity.emplace_back(ParticleUniqueId);
+}
+
 void CellEngineChemicalReactionsInSimulationSpace::UpdateFoundNucleotidesForFoundParticlesInProximity(const UnsignedInt ParticleUniqueId)
 {
     try
     {
         const Particle& ParticleObject = GetParticleFromUniqueId(ParticleUniqueId);
 
-        if (CellEngineUseful::IsDNAorRNA(ParticleObject.ParticleKindId) && ParticleObject.Next == nullptr && ParticleObject.Prev != nullptr)
-            LocalThreadParticlesInProximityObject.NucleotidesWithFreeNextEndingsFoundInProximity.emplace_back(ParticleUniqueId);
-        if (CellEngineUseful::IsDNAorRNA(ParticleObject.ParticleKindId) && ParticleObject.Prev == nullptr && ParticleObject.Next != nullptr)
-            LocalThreadParticlesInProximityObject.NucleotidesWithFreePrevEndingsFoundInProximity.emplace_back(ParticleUniqueId);
-
-        if (CellEngineUseful::IsDNA(ParticleObject.ParticleKindId) && ParticleObject.Next == nullptr && ParticleObject.Prev != nullptr)
-            LocalThreadParticlesInProximityObject.DNANucleotidesWithFreeNextEndingsFoundInProximity.emplace_back(ParticleUniqueId);
-        if (CellEngineUseful::IsDNA(ParticleObject.ParticleKindId) && ParticleObject.Prev == nullptr && ParticleObject.Next != nullptr)
-            LocalThreadParticlesInProximityObject.DNANucleotidesWithFreePrevEndingsFoundInProximity.emplace_back(ParticleUniqueId);
-
-        if (CellEngineConfigDataObject.RNAInOneParticle == false)
-        {
-            if (CellEngineUseful::IsDNAorRNA(ParticleObject.ParticleKindId) && ParticleObject.Next == nullptr && ParticleObject.Prev == nullptr)
-            {
-                LocalThreadParticlesInProximityObject.NucleotidesFreeFoundInProximity.emplace_back(ParticleUniqueId);
-                LocalThreadParticlesInProximityObject.RNANucleotidesFreeFoundInProximity.emplace_back(ParticleUniqueId);
-            }
-            if (CellEngineUseful::IsRNA(ParticleObject.ParticleKindId))
-                LocalThreadParticlesInProximityObject.RNANucleotidesFoundInProximity.emplace_back(ParticleUniqueId);
-        }
-        else
-        {
-            if (CellEngineUseful::IsRNA(ParticleObject.ParticleKindId) && ParticleObject.SequenceStr.substr(0, RNAStartSequence.length()) == RNAStartSequence)
-                LocalThreadParticlesInProximityObject.RNANucleotidesFreeFoundInProximity.emplace_back(ParticleUniqueId);
-            if (CellEngineUseful::IsDNA(ParticleObject.ParticleKindId) && ParticleObject.Next == nullptr && ParticleObject.Prev == nullptr)
-                LocalThreadParticlesInProximityObject.NucleotidesFreeFoundInProximity.emplace_back(ParticleUniqueId);
-            if (CellEngineUseful::IsRNA(ParticleObject.ParticleKindId))
-                LocalThreadParticlesInProximityObject.RNANucleotidesFoundInProximity.emplace_back(ParticleUniqueId);
-        }
-
-        if (CellEngineUseful::IsFreeDNANucleotide(ParticleObject.ParticleKindId) == true)
-            LocalThreadParticlesInProximityObject.DNANucleotidesFullFreeFoundInProximity.emplace_back(ParticleUniqueId);
-        if (CellEngineUseful::IsFreeRNANucleotide(ParticleObject.ParticleKindId) == true)
-            LocalThreadParticlesInProximityObject.RNANucleotidesFullFreeFoundInProximity.emplace_back(ParticleUniqueId);
-
-        if (CellEngineAminoAcidsManagerObject.IstRNAUncharged(ParticleObject.ParticleKindId) == true)
-            LocalThreadParticlesInProximityObject.tRNAUnchargedFoundInProximity.emplace_back(ParticleUniqueId);
-        if (CellEngineAminoAcidsManagerObject.IstRNACharged(ParticleObject.ParticleKindId) == true)
-            LocalThreadParticlesInProximityObject.tRNAChargedFoundInProximity.emplace_back(ParticleUniqueId);
+        SaveFoundNucleotidesWithFreeEndingsInProximity(ParticleUniqueId, ParticleObject);
+        SaveFoundFreeNucleotidesAndRNANucleotidesInProximity(ParticleUniqueId, ParticleObject);
+        SaveFoundTransferRNAInProximity(ParticleUniqueId, ParticleObject);
 
         // [VOXEL THREADS 2026-12] FIX (ERROR 1 OF 5 - particle kind counted twice): this function is called only from SaveParticleFoundInProximity,
         // which counts the particle itself - with UpdateNucleotides == true every particle was counted twice, so IsChemicalReactionPossible accepted

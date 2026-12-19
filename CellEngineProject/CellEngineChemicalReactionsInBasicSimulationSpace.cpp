@@ -27,18 +27,7 @@ void CellEngineChemicalReactionsInBasicSimulationSpace::EraseParticleChosenForRe
         // ParticlesBackup is empty for the first reactant of every reaction - then links saved for the former reaction are not needed any more.
         if (ParticlesBackup.empty() == true)
             LinksOfParticlesBeforeReaction.clear();
-        if (ParticleObjectToBeErased.Prev != nullptr || ParticleObjectToBeErased.Next != nullptr || ParticleObjectToBeErased.PairedNucleotidePtr != nullptr || ParticleObjectToBeErased.LinkedParticlesPointersList.empty() == false)
-        {
-            SaveLinksOfParticleBeforeReaction(ParticleObjectToBeErased);
-            for (Particle* PartnerPointer : { ParticleObjectToBeErased.Prev, ParticleObjectToBeErased.Next, ParticleObjectToBeErased.PairedNucleotidePtr })
-                if (PartnerPointer != nullptr)
-                    SaveLinksOfParticleBeforeReaction(*PartnerPointer);
-            for (Particle* PartnerPointer : ParticleObjectToBeErased.LinkedParticlesPointersList)
-                if (PartnerPointer != nullptr)
-                    SaveLinksOfParticleBeforeReaction(*PartnerPointer);
-        }
-        if (const auto LinksIterator = ranges::find_if(LinksOfParticlesBeforeReaction, [&ParticleObjectToBeErased](const LinksOfParticleBeforeReaction& Links){ return Links.ParticleUniqueId == ParticleObjectToBeErased.ParticleUniqueId; }); LinksIterator != LinksOfParticlesBeforeReaction.end())
-            LinksIterator->ErasedInReaction = true;
+        SaveLinksOfParticleErasedInReactionAndOfItsPartners(ParticleObjectToBeErased);
 
         // [VOXEL THREADS 2026-12] FIX: COPY, NOT MOVE. Before: ParticlesBackup.emplace_back(std::move(ParticleObjectToBeErased));
         // std::move emptied ParticleObjectToBeErased.ListOfVoxels, so RemoveParticle below could not clear the voxels of the erased reactant
@@ -50,6 +39,31 @@ void CellEngineChemicalReactionsInBasicSimulationSpace::EraseParticleChosenForRe
         RemovedParticlesInReactions++;
     }
     CATCH("erasing particles chosen for reaction and get centers for new products of reaction")
+}
+
+// [VOXEL THREADS 2026-12] FIX (ERROR 4 OF 5): links of the particle erased in the current reaction and of all its partners are saved, and the particle is marked as erased -
+// the partners are saved too, because RemoveParticle cuts the links on both sides
+void CellEngineChemicalReactionsInBasicSimulationSpace::SaveLinksOfParticleErasedInReactionAndOfItsPartners(Particle& ParticleObjectToBeErased)
+{
+    try
+    {
+        if (ParticleObjectToBeErased.Prev != nullptr || ParticleObjectToBeErased.Next != nullptr || ParticleObjectToBeErased.PairedNucleotidePtr != nullptr || ParticleObjectToBeErased.LinkedParticlesPointersList.empty() == false)
+        {
+            SaveLinksOfParticleBeforeReaction(ParticleObjectToBeErased);
+
+            for (Particle* PartnerPointer : { ParticleObjectToBeErased.Prev, ParticleObjectToBeErased.Next, ParticleObjectToBeErased.PairedNucleotidePtr })
+                if (PartnerPointer != nullptr)
+                    SaveLinksOfParticleBeforeReaction(*PartnerPointer);
+
+            for (Particle* PartnerPointer : ParticleObjectToBeErased.LinkedParticlesPointersList)
+                if (PartnerPointer != nullptr)
+                    SaveLinksOfParticleBeforeReaction(*PartnerPointer);
+        }
+
+        if (const auto LinksIterator = ranges::find_if(LinksOfParticlesBeforeReaction, [&ParticleObjectToBeErased](const LinksOfParticleBeforeReaction& Links){ return Links.ParticleUniqueId == ParticleObjectToBeErased.ParticleUniqueId; }); LinksIterator != LinksOfParticlesBeforeReaction.end())
+            LinksIterator->ErasedInReaction = true;
+    }
+    CATCH("saving links of particle erased in reaction and of its partners")
 }
 
 // [VOXEL THREADS 2026-12] FIX (ERROR 4 OF 5): saves all links of a particle, only the first time in the current reaction - later its links may be already cut
@@ -74,34 +88,52 @@ void CellEngineChemicalReactionsInBasicSimulationSpace::RestoreLinksOfParticlesA
     {
         if (ParticlesBackup.empty() == false)
         {
-            // erased reactant: address before the reaction -> address now (nullptr if it was not put back - then no link may point to it)
-            vector<pair<Particle*, Particle*>> AddressesNowOfErasedParticles;
-            for (const auto& Links : LinksOfParticlesBeforeReaction)
-                if (Links.ErasedInReaction == true)
-                {
-                    const bool PutBack = ranges::any_of(ParticlesBackup, [&Links](const Particle& ParticleBackupObject){ return ParticleBackupObject.ParticleUniqueId == Links.ParticleUniqueId; });
-                    AddressesNowOfErasedParticles.emplace_back(Links.AddressBeforeReaction, PutBack == true ? &GetParticleFromUniqueId(Links.ParticleUniqueId) : nullptr);
-                }
-            const auto AddressNow = [&AddressesNowOfErasedParticles](Particle* AddressBeforeReaction) -> Particle*
-            {
-                for (const auto& [AddressBefore, AddressAfter] : AddressesNowOfErasedParticles)
-                    if (AddressBeforeReaction == AddressBefore)
-                        return AddressAfter;
-                return AddressBeforeReaction;
-            };
+            const vector<pair<Particle*, Particle*>> AddressesNowOfErasedParticles = GetAddressesNowOfParticlesErasedInCancelledReaction(ParticlesBackup);
 
             for (const auto& Links : LinksOfParticlesBeforeReaction)
-                if (Particle* ParticleNowPointer = AddressNow(Links.AddressBeforeReaction); ParticleNowPointer != nullptr)
-                {
-                    ParticleNowPointer->Prev = AddressNow(Links.Prev);
-                    ParticleNowPointer->Next = AddressNow(Links.Next);
-                    ParticleNowPointer->PairedNucleotidePtr = AddressNow(Links.PairedNucleotidePtr);
-                    ParticleNowPointer->LinkedParticlesPointersList.resize(Links.LinkedParticlesPointersList.size());
-                    ranges::transform(Links.LinkedParticlesPointersList, ParticleNowPointer->LinkedParticlesPointersList.begin(), AddressNow);
-                }
+                if (Particle* ParticleNowPointer = GetAddressNowOfParticleOfCancelledReaction(AddressesNowOfErasedParticles, Links.AddressBeforeReaction); ParticleNowPointer != nullptr)
+                    SetLinksOfParticleAsBeforeCancelledReaction(*ParticleNowPointer, Links, AddressesNowOfErasedParticles);
         }
 
         LinksOfParticlesBeforeReaction.clear();
     }
     CATCH("restoring links of particles after cancelled reaction")
+}
+
+// [VOXEL THREADS 2026-12] FIX (ERROR 4 OF 5): for every reactant erased in the cancelled reaction - its address before the reaction and its address now
+// (nullptr when it was not put back; then no link may point to it any more)
+vector<pair<Particle*, Particle*>> CellEngineChemicalReactionsInBasicSimulationSpace::GetAddressesNowOfParticlesErasedInCancelledReaction(const vector<Particle>& ParticlesBackup)
+{
+    vector<pair<Particle*, Particle*>> AddressesNowOfErasedParticles;
+
+    for (const auto& Links : LinksOfParticlesBeforeReaction)
+        if (Links.ErasedInReaction == true)
+        {
+            const bool PutBack = ranges::any_of(ParticlesBackup, [&Links](const Particle& ParticleBackupObject){ return ParticleBackupObject.ParticleUniqueId == Links.ParticleUniqueId; });
+            AddressesNowOfErasedParticles.emplace_back(Links.AddressBeforeReaction, PutBack == true ? &GetParticleFromUniqueId(Links.ParticleUniqueId) : nullptr);
+        }
+
+    return AddressesNowOfErasedParticles;
+}
+
+// [VOXEL THREADS 2026-12] FIX (ERROR 4 OF 5): address of a particle now - the address of a restored reactant changed, every other address is the same as before the reaction
+Particle* CellEngineChemicalReactionsInBasicSimulationSpace::GetAddressNowOfParticleOfCancelledReaction(const vector<pair<Particle*, Particle*>>& AddressesNowOfErasedParticles, Particle* AddressBeforeReaction)
+{
+    for (const auto& [AddressBefore, AddressAfter] : AddressesNowOfErasedParticles)
+        if (AddressBeforeReaction == AddressBefore)
+            return AddressAfter;
+
+    return AddressBeforeReaction;
+}
+
+// [VOXEL THREADS 2026-12] FIX (ERROR 4 OF 5): all links of one particle (Prev, Next, PairedNucleotidePtr and the whole list of linked particles - with the same order
+// and null entries) are set as they were before the reaction, with the addresses of restored reactants translated
+void CellEngineChemicalReactionsInBasicSimulationSpace::SetLinksOfParticleAsBeforeCancelledReaction(Particle& ParticleObject, const LinksOfParticleBeforeReaction& Links, const vector<pair<Particle*, Particle*>>& AddressesNowOfErasedParticles)
+{
+    ParticleObject.Prev = GetAddressNowOfParticleOfCancelledReaction(AddressesNowOfErasedParticles, Links.Prev);
+    ParticleObject.Next = GetAddressNowOfParticleOfCancelledReaction(AddressesNowOfErasedParticles, Links.Next);
+    ParticleObject.PairedNucleotidePtr = GetAddressNowOfParticleOfCancelledReaction(AddressesNowOfErasedParticles, Links.PairedNucleotidePtr);
+
+    ParticleObject.LinkedParticlesPointersList.resize(Links.LinkedParticlesPointersList.size());
+    ranges::transform(Links.LinkedParticlesPointersList, ParticleObject.LinkedParticlesPointersList.begin(), [&AddressesNowOfErasedParticles](Particle* AddressBeforeReaction){ return GetAddressNowOfParticleOfCancelledReaction(AddressesNowOfErasedParticles, AddressBeforeReaction); });
 }
