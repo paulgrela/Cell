@@ -181,6 +181,12 @@ protected:
                             LinkedParticlesPointersListObjectInternal = nullptr;
                     erase_if(LinkedParticlesPointersListObject->LinkedParticlesPointersList, [](const Particle *item){ return (item == nullptr); });
 
+                    // [VOXEL THREADS DNA 2026-12] NEW: the back pointer of the partner must not stay pointing at a particle which is erased now
+                    #ifdef BACK_POINTER_FROM_DNA_TO_PARTICLE_DOCKED_TO_DNA
+                    if (LinkedParticlesPointersListObject->GetParticleDockedToThisParticle() == &ParticleObject)
+                        LinkedParticlesPointersListObject->SetParticleDockedToThisParticle(nullptr);
+                    #endif
+
                     LinkedParticlesPointersListObject = nullptr;
                 }
             ParticleObject.LinkedParticlesPointersList.clear();

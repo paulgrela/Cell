@@ -8,6 +8,10 @@
 #include "CellEngineParticle.h"
 #include "CellEngineBasicVoxelsOperations.h"
 
+// [VOXEL THREADS DNA 2026-12] NEW: counted in every thread for itself (no synchronization) - how many times a write was refused because the position was outside the exclusive region
+// of the block processed now. The counter is read around the execution of one reaction, so a sector whose reaction needs a larger region can be sent to a higher level.
+inline thread_local UnsignedInt NumberOfWritesRefusedOutsideAllowedRegionInThread = 0;
+
 class CellEngineParticlesVoxelsOperations : public CellEngineBasicVoxelsOperations
 {
 public:
@@ -100,7 +104,15 @@ protected:
                 const UnsignedInt TestedPosX = X + VectorX;
                 const UnsignedInt TestedPosY = Y + VectorY;
                 const UnsignedInt TestedPosZ = Z + VectorZ;
-                if (!(static_cast<RealType>(TestedPosX) >= SimulationSpaceSectorBoundsObjectParam.StartXPos && static_cast<RealType>(TestedPosX) < SimulationSpaceSectorBoundsObjectParam.StartXPos + SimulationSpaceSectorBoundsObjectParam.SizeX && static_cast<RealType>(TestedPosY) >= SimulationSpaceSectorBoundsObjectParam.StartYPos && static_cast<RealType>(TestedPosY) < SimulationSpaceSectorBoundsObjectParam.StartYPos + SimulationSpaceSectorBoundsObjectParam.SizeY && static_cast<RealType>(TestedPosZ) >= SimulationSpaceSectorBoundsObjectParam.StartZPos && static_cast<RealType>(TestedPosZ) < SimulationSpaceSectorBoundsObjectParam.StartZPos + SimulationSpaceSectorBoundsObjectParam.SizeZ) || GetSpaceVoxel(TestedPosX, TestedPosY, TestedPosZ) != GetZeroSimulationSpaceVoxel())
+                // [VOXEL THREADS DNA 2026-12] CHANGED: the test of the bounds is the same as before, but a position REFUSED BY THE BOUNDS is counted separately from an occupied voxel -
+                // the caller can then send the whole sector to a level with a larger exclusive region instead of only counting the reaction as not executed.
+                // Before: if (!(bounds) || GetSpaceVoxel(...) != GetZeroSimulationSpaceVoxel()) return false;
+                if (!(static_cast<RealType>(TestedPosX) >= SimulationSpaceSectorBoundsObjectParam.StartXPos && static_cast<RealType>(TestedPosX) < SimulationSpaceSectorBoundsObjectParam.StartXPos + SimulationSpaceSectorBoundsObjectParam.SizeX && static_cast<RealType>(TestedPosY) >= SimulationSpaceSectorBoundsObjectParam.StartYPos && static_cast<RealType>(TestedPosY) < SimulationSpaceSectorBoundsObjectParam.StartYPos + SimulationSpaceSectorBoundsObjectParam.SizeY && static_cast<RealType>(TestedPosZ) >= SimulationSpaceSectorBoundsObjectParam.StartZPos && static_cast<RealType>(TestedPosZ) < SimulationSpaceSectorBoundsObjectParam.StartZPos + SimulationSpaceSectorBoundsObjectParam.SizeZ))
+                {
+                    NumberOfWritesRefusedOutsideAllowedRegionInThread++;
+                    return false;
+                }
+                if (GetSpaceVoxel(TestedPosX, TestedPosY, TestedPosZ) != GetZeroSimulationSpaceVoxel())
                     return false;
             }
         }

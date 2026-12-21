@@ -1,0 +1,33 @@
+START MAIN LOGGER_COMMON
+
+DIFFUSION STATISTICS:
+NumberOfParticlesMovedInDiffusion = 0 0 2
+NumberOfParticlesMovedInDiffusionWithinInOneSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTaskRejected = 0 0 2
+NumberOfParticlesMovedInDiffusionSentToAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentToCheckInAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionRejectedByAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionConfirmedAfterSentInAnotherParallelTask = 0 0 2
+CHEMICAL REACTIONS STATISTICS:
+RestoredParticlesInCancelledReactions = 90 0 2
+RemovedParticlesInReactions = 24347 0 2
+AddedParticlesInReactions = 21610 0 2
+NumberOfCancelledAReactions = 0 0 2
+NumberOfCancelledBReactions = 45 0 2
+NumberOfCancelledReactions = 45 0 2
+NumberOfExecutedReactions = 15319 0 2
+ErrorCounter = 0 0 2
+GENERAL STATISTICS:
+NumberOfDNAParticles = 0 0 2
+NumberOfAllParticlesInMPISimulation = 0 0 2
+CONSISTENCY OF VOXEL SPACE: particles = 126271 voxels of particles = 2368672 not empty voxels = 2368672 ghost voxels = 0 particles with center different from voxels = 0 ERRORS = 0
+TEST reactions + diffusion, 4 workers               workers=4 blocks=512 superblock=3^3 particles 129008->126271 mass 148000->148000 G 8->8 | moves 3190324/3672179 reactions 15319/15360 deferred R(super/serial)=2419/2647 D(super/serial)=240/5 special=2229 migrated=179233 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=49.72 ms/step=793.2 (serial 2955.1 ms) fingerprint=dc21215983fb257
+  PASS: voxels and particles consistent (no ghost voxels)
+  PASS: mass conserved by all reactions
+  PASS: number of big particles G conserved (G + A -> G + B)
+  PASS: pointers Prev/Next valid
+  PASS: many reactions executed
+  PASS: reactions with big products / big reactants deferred to super blocks
+  PASS: special / linked reactions executed in serial phase
+ALL TESTS PASSED

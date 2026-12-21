@@ -1,0 +1,19 @@
+Speed of v6 against v7, measured alternately on the same machine (2 cores of the workspace),
+test mode "speed": voxel space 256^3, about 129 000 particles, 20 steps, reactions and diffusion.
+
+run 1   v6: 198.8 ms/step (1 worker)   115.5 ms/step (2 workers)   |   v7: 201.7   112.0
+run 2   v6: 209.9                      112.2                       |   v7: 201.9   113.2
+run 3   v6: 207.7                      122.1                       |   v7: 220.0   129.7
+
+median  v6: 207.7 ms/step (1 worker)   115.5 ms/step (2 workers)
+        v7: 201.9 ms/step (1 worker)   113.2 ms/step (2 workers)
+
+No slowdown. The differences are below the noise of the machine (the third run of both versions
+was slower, which is the load of the container, not the code).
+
+The v6 binary was built from commit bc12cd8 with the same test harness, with the parts of the test
+which use the new interfaces of v7 removed; both binaries were run one after another in the same session.
+
+Both versions of the constant compile and pass the tests:
+  with    BACK_POINTER_FROM_DNA_TO_PARTICLE_DOCKED_TO_DNA   - 63 checks pass (8 of them test the back pointer)
+  without BACK_POINTER_FROM_DNA_TO_PARTICLE_DOCKED_TO_DNA_  - project and test build, all checks of the modes dna and diffusion pass

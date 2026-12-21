@@ -1,0 +1,33 @@
+START MAIN LOGGER_COMMON
+
+DIFFUSION STATISTICS:
+NumberOfParticlesMovedInDiffusion = 0 0 2
+NumberOfParticlesMovedInDiffusionWithinInOneSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTaskRejected = 0 0 2
+NumberOfParticlesMovedInDiffusionSentToAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentToCheckInAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionRejectedByAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionConfirmedAfterSentInAnotherParallelTask = 0 0 2
+CHEMICAL REACTIONS STATISTICS:
+RestoredParticlesInCancelledReactions = 0 0 2
+RemovedParticlesInReactions = 0 0 2
+AddedParticlesInReactions = 0 0 2
+NumberOfCancelledAReactions = 0 0 2
+NumberOfCancelledBReactions = 0 0 2
+NumberOfCancelledReactions = 0 0 2
+NumberOfExecutedReactions = 0 0 2
+ErrorCounter = 0 0 2
+GENERAL STATISTICS:
+NumberOfDNAParticles = 0 0 2
+NumberOfAllParticlesInMPISimulation = 0 0 2
+CONSISTENCY OF VOXEL SPACE: particles = 129008 voxels of particles = 1799832 not empty voxels = 1799832 ghost voxels = 0 particles with center different from voxels = 0 ERRORS = 0
+TEST diffusion only, 4 workers                      workers=4 blocks=512 superblock=3^3 particles 129008->129008 mass 148000->148000 G 8->8 | moves 3275682/3724853 reactions 0/0 deferred R(super/serial)=0/0 D(super/serial)=240/6 special=0 migrated=181584 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=49.28 ms/step=424.6 (serial 0.9 ms) fingerprint=844a4d14db95d452
+  PASS: voxels and particles consistent
+  PASS: number of particles conserved
+  PASS: pointers Prev/Next valid - particles never copied
+  PASS: particles move (MSD > 5 voxels^2 after 30 steps)
+  PASS: big particles (G, extent 35) diffuse in super blocks phases
+  PASS: COMPLEXES OF LINKED PARTICLES MOVE AS ONE BODY (no complex torn apart by diffusion)
+  PASS: no lookup miss and no write refused outside the exclusive region
+ALL TESTS PASSED

@@ -26,7 +26,10 @@ struct VoxelSpaceBlocksParallelExecutionOptions
 {
     UnsignedInt NumberOfWorkerThreads = 0;                              // 0 = all thread objects (NumberOfXParallelTasksInSimulation * Y * Z); more is not possible
     UnsignedInt MinimalSizeOfBlock = 0;                                 // 0 = size of reaction sector (32); a block is always a multiple of the reaction sector
-    bool NucleicAcidsAndLinkedParticlesReactionsInSerialPhase = true;   // true = DNA / RNA, linked particles and reactions with special functions react in the serial phase
+    bool NucleicAcidsAndLinkedParticlesReactionsInSerialPhase = false;  // [VOXEL THREADS DNA 2026-12] CHANGED: true = the old conservative rule - every sector which holds a nucleic acid or a linked
+                                                                       // particle, and every reaction with a special function, goes to the serial phase. false (new) = every reaction gets the level
+                                                                       // it needs from its special function: walking and reading the chain and the continue reactions of transcription and translation
+                                                                       // in the blocks level, docking to DNA or RNA in the super blocks level, cutting and linking of strands in the serial phase
     bool PinWorkerThreadsToCPUs = true;                                 // worker thread w is bound to CellEngineThreadPinning::GetCPUsForThreads()[w]
     bool JoinReactionsStatisticsAfterExecution = true;                        // SavedReactionsMap of workers is added to the main object and cleared
     bool GatherParticlesToMainContainerAfterExecution = true;                 // false = particles stay in blocks for the next execution (faster), but main container is empty
@@ -98,6 +101,10 @@ struct alignas(64) VoxelSpaceBlocksWorkerData
     UnsignedInt DiffusionDeferredToSerialPhase = 0;
     UnsignedInt MigratedParticles = 0;
     UnsignedInt CentersCorrected = 0;                                   // particles whose Center differed from the center of their voxels (corrected)
+    UnsignedInt ParticlesNotFoundByUniqueId = 0;                        // [VOXEL THREADS DNA 2026-12] NEW: unique ids asked for in this worker which its block did not hold
+    UnsignedInt WritesOutsideExclusiveRegion = 0;                       // [VOXEL THREADS DNA 2026-12] NEW: writes refused because they would leave the exclusive region of the block
+public:
+    std::vector<Particle*> GroupOfLinkedParticles;                      // [VOXEL THREADS DNA 2026-12] NEW: buffer of one complex of linked particles - reused, so no allocation during the execution
     UnsignedInt ErrorsCounter = 0;
 public:
     // [VOXEL THREADS 2026-12] NEW (with FIX of ERROR 5 OF 5): times measured in the worker thread (its own thread_local CellEngineExecutionTimeStatisticsObject),
@@ -132,6 +139,8 @@ struct VoxelSpaceBlocksExecutionStatistics
     UnsignedInt MigratedParticles = 0;
     UnsignedInt FarMigratedParticles = 0;
     UnsignedInt CentersCorrected = 0;
+    UnsignedInt ParticlesNotFoundByUniqueId = 0;                        // [VOXEL THREADS DNA 2026-12] NEW: unique ids asked for in a block which does not hold them (no ghost particle is created any more)
+    UnsignedInt WritesOutsideExclusiveRegion = 0;                       // [VOXEL THREADS DNA 2026-12] NEW: writes refused because they would leave the exclusive region of the block - such a reaction is cancelled
     UnsignedInt ErrorsCounter = 0;
     double TimeOfSendingParticlesInSeconds = 0;
     double TimeOfSimulationInSeconds = 0;

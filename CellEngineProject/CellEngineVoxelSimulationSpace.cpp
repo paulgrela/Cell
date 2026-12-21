@@ -134,6 +134,65 @@ bool CellEngineVoxelSimulationSpace::MoveParticleByVectorInsideAllowedRegionOfVo
     return MoveParticleByVectorIfVoxelSpaceIsEmptyAndIsInBounds(ParticleObject, VectorX, VectorY, VectorZ, static_cast<UnsignedInt>(Region.StartXPos), static_cast<UnsignedInt>(Region.StartYPos), static_cast<UnsignedInt>(Region.StartZPos), static_cast<UnsignedInt>(Region.SizeX), static_cast<UnsignedInt>(Region.SizeY), static_cast<UnsignedInt>(Region.SizeZ));
 }
 
+// [VOXEL THREADS DNA 2026-12] NEW: does this point lie inside the exclusive region (block + halo) which the thread processing this block may touch?
+static inline bool IsPointInsideAllowedRegionOfVoxelSpaceBlock(const UnsignedInt PosX, const UnsignedInt PosY, const UnsignedInt PosZ, const SimulationSpaceSectorBounds& Region)
+{
+    return static_cast<RealType>(PosX) >= Region.StartXPos && static_cast<RealType>(PosX) < Region.StartXPos + Region.SizeX && static_cast<RealType>(PosY) >= Region.StartYPos && static_cast<RealType>(PosY) < Region.StartYPos + Region.SizeY && static_cast<RealType>(PosZ) >= Region.StartZPos && static_cast<RealType>(PosZ) < Region.StartZPos + Region.SizeZ;
+}
+
+// [VOXEL THREADS DNA 2026-12] NEW: is this voxel held by one of the particles of the group which is moved now? (then it is free for the group)
+static inline bool IsVoxelHeldByLinkedGroupOfParticles(const SimulationSpaceVoxel VoxelValue, const std::vector<Particle*>& GroupOfLinkedParticles)
+{
+    return std::ranges::any_of(GroupOfLinkedParticles, [VoxelValue](const Particle* ParticleOfGroup){ return ParticleOfGroup->ParticleUniqueId == VoxelValue; });
+}
+
+// [VOXEL THREADS DNA 2026-12] NEW: all particles linked together (a protein - RNA complex, a ribosome with its protein in building) are ONE body - they are moved
+// by one vector together or not at all, otherwise diffusion would tear a complex apart. The move is done only when every new voxel of every particle of the group
+// is free (or held by the group itself) and lies inside the exclusive region of the block processed now.
+bool CellEngineVoxelSimulationSpace::MoveLinkedGroupOfParticlesByVectorInsideAllowedRegionOfVoxelSpaceBlock(const std::vector<Particle*>& GroupOfLinkedParticles, const SignedInt VectorX, const SignedInt VectorY, const SignedInt VectorZ)
+{
+    try
+    {
+        const SimulationSpaceSectorBounds& Region = AllowedRegionOfCurrentlyProcessedVoxelSpaceBlock;
+
+        for (const Particle* ParticleOfGroup : GroupOfLinkedParticles)
+            for (const auto& [X, Y, Z] : ParticleOfGroup->ListOfVoxels)
+            {
+                // the particles of the group must lie inside the exclusive region BEFORE the move as well - a particle of another block belongs to another thread.
+                // Only this case is counted as a write refused outside the region: it means that the level of this complex was too low, which should never happen,
+                // because the level is taken from the bounding box of the whole complex. A NEW position outside the region is normal - the complex simply does not move now.
+                if (IsPointInsideAllowedRegionOfVoxelSpaceBlock(X, Y, Z, Region) == false)
+                {
+                    NumberOfWritesRefusedOutsideAllowedRegionInThread++;
+
+                    return false;
+                }
+
+                if (IsPointInsideAllowedRegionOfVoxelSpaceBlock(static_cast<UnsignedInt>(X + VectorX), static_cast<UnsignedInt>(Y + VectorY), static_cast<UnsignedInt>(Z + VectorZ), Region) == false)
+                    return false;
+
+                if (const auto VoxelValue = GetSpaceVoxel(static_cast<UnsignedInt>(X + VectorX), static_cast<UnsignedInt>(Y + VectorY), static_cast<UnsignedInt>(Z + VectorZ)); VoxelValue != GetZeroSimulationSpaceVoxel() && IsVoxelHeldByLinkedGroupOfParticles(VoxelValue, GroupOfLinkedParticles) == false)
+                    return false;
+            }
+
+        // all voxels of the group are taken away first and only then written at the new positions - a particle of the group must not erase a voxel written by another one
+        for (Particle* ParticleOfGroup : GroupOfLinkedParticles)
+            SetAllVoxelsInListOfVoxelsToValue(ParticleOfGroup->ListOfVoxels, GetZeroSimulationSpaceVoxel());
+
+        for (Particle* ParticleOfGroup : GroupOfLinkedParticles)
+        {
+            MoveAllVoxelsInParticleVoxelListByVector(*ParticleOfGroup, VectorX, VectorY, VectorZ);
+            SetAllVoxelsInListOfVoxelsToValue(ParticleOfGroup->ListOfVoxels, ParticleOfGroup->ParticleUniqueId);
+            ParticleOfGroup->SetCenterCoordinates(ParticleOfGroup->Center.X + static_cast<float>(VectorX), ParticleOfGroup->Center.Y + static_cast<float>(VectorY), ParticleOfGroup->Center.Z + static_cast<float>(VectorZ));
+        }
+
+        return true;
+    }
+    CATCH("moving linked group of particles by vector inside allowed region of voxel space block")
+
+    return false;
+}
+
 // [VOXEL THREADS 2026-12] NEW: fills the containers of "particles found in proximity" (as FindParticlesInProximityOfSimulationSpaceForSelectedSpace does)
 // from a given list of particles of a sector, and sets the bounds of the sector for placing products of the reaction.
 void CellEngineVoxelSimulationSpace::SetParticlesFoundInProximityForVoxelSpaceBlockSector(const std::vector<UniqueIdUInt64Type>& ParticlesInSector, const SimulationSpaceSectorBounds& SectorBounds)
@@ -204,7 +263,22 @@ ResultOfReactionInVoxelSpaceBlockSector CellEngineVoxelSimulationSpace::Generate
         if (IsChosenReactionDeferredToHigherLevelInVoxelSpaceBlock(ChosenReactionIdNum, RequiredLevelOfReactions, CurrentLevel, RequiredLevelOfChosenReaction) == true)
             return ResultOfReactionInVoxelSpaceBlockSector::ReactionDeferredToHigherLevel;
 
-        return FindAndExecuteChosenReaction(ChosenReactionIdNum) == true ? ResultOfReactionInVoxelSpaceBlockSector::ReactionExecuted : ResultOfReactionInVoxelSpaceBlockSector::ReactionNotExecuted;
+        // [VOXEL THREADS DNA 2026-12] NEW: a reaction which wanted to write outside the exclusive region of this block (for example a polymerase docked to a nucleotide found by
+        // walking the chain far from this block) wrote nothing - the placement was refused and the reaction was cancelled - so the whole sector is given to the next level,
+        // which has a larger exclusive region. This is deterministic: it depends on the positions of the particles only, never on which thread was first.
+        const UnsignedInt NumberOfWritesRefusedBeforeReaction = NumberOfWritesRefusedOutsideAllowedRegionInThread;
+
+        if (FindAndExecuteChosenReaction(ChosenReactionIdNum) == true)
+            return ResultOfReactionInVoxelSpaceBlockSector::ReactionExecuted;
+
+        if (NumberOfWritesRefusedOutsideAllowedRegionInThread > NumberOfWritesRefusedBeforeReaction && CurrentLevel < VoxelSpaceBlocksLevelOfSerialPhase)
+        {
+            RequiredLevelOfChosenReaction = static_cast<std::uint8_t>(CurrentLevel + 1);
+
+            return ResultOfReactionInVoxelSpaceBlockSector::ReactionDeferredToHigherLevel;
+        }
+
+        return ResultOfReactionInVoxelSpaceBlockSector::ReactionNotExecuted;
     }
     CATCH("generating one random reaction for voxel space block sector")
 

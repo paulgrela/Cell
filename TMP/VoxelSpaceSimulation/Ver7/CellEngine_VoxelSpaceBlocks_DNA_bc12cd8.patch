@@ -1,0 +1,541 @@
+diff --git a/CellEngineProject/CellEngineBasicParticlesOperations.h b/CellEngineProject/CellEngineBasicParticlesOperations.h
+index 21f30f1..0c69407 100644
+--- a/CellEngineProject/CellEngineBasicParticlesOperations.h
++++ b/CellEngineProject/CellEngineBasicParticlesOperations.h
+@@ -9,6 +9,14 @@
+ #include "CellEngineParticlesVoxelsOperations.h"
+ #include "CellEngineBasicParallelTasksExecutionData.h"
+ 
++// [VOXEL THREADS DNA 2026-12] NEW: in the parallel execution in voxel space blocks a worker holds the particles of ONE block, so asking for a unique id which this block does not hold
++// must not create a particle. operator[] of the map would create a default particle (no kind, no voxels) and insert it - such a ghost particle would then be found by the next
++// collecting of particles of the block, by the checking of consistency, by the counters and by the gathering to the main container. Every worker counts such misses itself
++// (no synchronization) and the counters are summed after the execution.
++inline thread_local bool FindParticleByUniqueIdWithoutCreatingItInThread = false;
++inline thread_local UnsignedInt NumberOfParticlesNotFoundByUniqueIdInThread = 0;
++inline thread_local Particle ParticleNotFoundByUniqueIdInThread;
++
+ class CellEngineBasicParticlesOperations : public CellEngineBasicParallelTasksExecutionData
+ {
+ protected:
+@@ -29,8 +37,29 @@ protected:
+         }
+     }
+ public:
++    // [VOXEL THREADS DNA 2026-12] NEW: the particle of this unique id, or nullptr when the container does not hold it - without creating anything
++    inline Particle* FindParticleFromUniqueId(const UniqueIdUInt64Type ParticleUniqueId)
++    {
++        auto& ParticlesOfSpace = GetParticles();
++
++        const auto ParticleIterator = ParticlesOfSpace.find(ParticleUniqueId);
++
++        return ParticleIterator == ParticlesOfSpace.end() ? nullptr : &ParticleIterator->second;
++    }
++    // [VOXEL THREADS DNA 2026-12] CHANGED: in the workers of voxel space blocks the particle is only looked for and a miss is counted and logged instead of creating a ghost particle.
++    // Before: return GetParticles()[ParticleUniqueId];
+     inline Particle& GetParticleFromUniqueId(const UniqueIdUInt64Type ParticleUniqueId)
+     {
++        if (FindParticleByUniqueIdWithoutCreatingItInThread == true)
++        {
++            if (Particle* ParticleFoundObject = FindParticleFromUniqueId(ParticleUniqueId); ParticleFoundObject != nullptr)
++                return *ParticleFoundObject;
++
++            NumberOfParticlesNotFoundByUniqueIdInThread++;
++
++            return ParticleNotFoundByUniqueIdInThread;
++        }
++
+         return GetParticles()[ParticleUniqueId];
+     }
+ protected:
+diff --git a/CellEngineProject/CellEngineNucleicAcidsBasicOperations.h b/CellEngineProject/CellEngineNucleicAcidsBasicOperations.h
+index cdaba44..1b87935 100644
+--- a/CellEngineProject/CellEngineNucleicAcidsBasicOperations.h
++++ b/CellEngineProject/CellEngineNucleicAcidsBasicOperations.h
+@@ -181,6 +181,12 @@ protected:
+                             LinkedParticlesPointersListObjectInternal = nullptr;
+                     erase_if(LinkedParticlesPointersListObject->LinkedParticlesPointersList, [](const Particle *item){ return (item == nullptr); });
+ 
++                    // [VOXEL THREADS DNA 2026-12] NEW: the back pointer of the partner must not stay pointing at a particle which is erased now
++                    #ifdef BACK_POINTER_FROM_DNA_TO_PARTICLE_DOCKED_TO_DNA
++                    if (LinkedParticlesPointersListObject->GetParticleDockedToThisParticle() == &ParticleObject)
++                        LinkedParticlesPointersListObject->SetParticleDockedToThisParticle(nullptr);
++                    #endif
++
+                     LinkedParticlesPointersListObject = nullptr;
+                 }
+             ParticleObject.LinkedParticlesPointersList.clear();
+diff --git a/CellEngineProject/CellEngineParticle.h b/CellEngineProject/CellEngineParticle.h
+index 001ee25..7f46803 100644
+--- a/CellEngineProject/CellEngineParticle.h
++++ b/CellEngineProject/CellEngineParticle.h
+@@ -7,6 +7,7 @@
+ #include <vector>
+ #include <string>
+ 
++#include <atomic>
+ #include <algorithm>
+ 
+ #include "DoublyLinkedList.h"
+@@ -37,13 +38,44 @@ public:
+     std::vector<T*> LinkedParticlesPointersList;
+ public:
+     std::vector<UniqueIdUInt64Type> LinkedParticlesPointersListTemporary;
++#ifdef BACK_POINTER_FROM_DNA_TO_PARTICLE_DOCKED_TO_DNA
++public:
++    // [VOXEL THREADS DNA 2026-12] NEW: the particle docked to this particle - set on the nucleotide when a polymerase, a ribosome or a protein is linked to it.
++    // LinkedParticlesPointersList may be written by the thread which owns the particle only, but this pointer is read and written through std::atomic_ref,
++    // so a thread walking the chain through Prev and Next may ask whether a site is free without a data race (reading the vector would be a race).
++    T* ParticleDockedToThisParticlePtr = nullptr;
++public:
++    void SetParticleDockedToThisParticle(T* ParticleDockedToThisParticle)
++    {
++        std::atomic_ref(ParticleDockedToThisParticlePtr).store(ParticleDockedToThisParticle, std::memory_order_release);
++    }
++    [[nodiscard]] T* GetParticleDockedToThisParticle() const
++    {
++        return std::atomic_ref(const_cast<T*&>(ParticleDockedToThisParticlePtr)).load(std::memory_order_acquire);
++    }
++    [[nodiscard]] bool IsAnyParticleDockedToThisParticle() const
++    {
++        return GetParticleDockedToThisParticle() != nullptr;
++    }
++#endif
+ public:
+     void AddNewLinkToParticle(T* NewLinkToParticle)
+     {
+         LinkedParticlesPointersList.emplace_back(NewLinkToParticle);
++
++        #ifdef BACK_POINTER_FROM_DNA_TO_PARTICLE_DOCKED_TO_DNA
++        if (NewLinkToParticle != nullptr)
++            NewLinkToParticle->SetParticleDockedToThisParticle(static_cast<T*>(this));
++        #endif
+     }
+     void RemoveLastLinkToParticle()
+     {
++        #ifdef BACK_POINTER_FROM_DNA_TO_PARTICLE_DOCKED_TO_DNA
++        if (LinkedParticlesPointersList.empty() == false && LinkedParticlesPointersList.back() != nullptr)
++            if (LinkedParticlesPointersList.back()->GetParticleDockedToThisParticle() == static_cast<T*>(this))
++                LinkedParticlesPointersList.back()->SetParticleDockedToThisParticle(nullptr);
++        #endif
++
+         LinkedParticlesPointersList.pop_back();
+     }
+     void SetLinkToParticle(const UnsignedInt Position, const T* NewLinkToParticle)
+diff --git a/CellEngineProject/CellEngineParticlesVoxelsOperations.h b/CellEngineProject/CellEngineParticlesVoxelsOperations.h
+index 1ebcb9f..76647b4 100644
+--- a/CellEngineProject/CellEngineParticlesVoxelsOperations.h
++++ b/CellEngineProject/CellEngineParticlesVoxelsOperations.h
+@@ -8,6 +8,10 @@
+ #include "CellEngineParticle.h"
+ #include "CellEngineBasicVoxelsOperations.h"
+ 
++// [VOXEL THREADS DNA 2026-12] NEW: counted in every thread for itself (no synchronization) - how many times a write was refused because the position was outside the exclusive region
++// of the block processed now. The counter is read around the execution of one reaction, so a sector whose reaction needs a larger region can be sent to a higher level.
++inline thread_local UnsignedInt NumberOfWritesRefusedOutsideAllowedRegionInThread = 0;
++
+ class CellEngineParticlesVoxelsOperations : public CellEngineBasicVoxelsOperations
+ {
+ public:
+@@ -100,7 +104,15 @@ protected:
+                 const UnsignedInt TestedPosX = X + VectorX;
+                 const UnsignedInt TestedPosY = Y + VectorY;
+                 const UnsignedInt TestedPosZ = Z + VectorZ;
+-                if (!(static_cast<RealType>(TestedPosX) >= SimulationSpaceSectorBoundsObjectParam.StartXPos && static_cast<RealType>(TestedPosX) < SimulationSpaceSectorBoundsObjectParam.StartXPos + SimulationSpaceSectorBoundsObjectParam.SizeX && static_cast<RealType>(TestedPosY) >= SimulationSpaceSectorBoundsObjectParam.StartYPos && static_cast<RealType>(TestedPosY) < SimulationSpaceSectorBoundsObjectParam.StartYPos + SimulationSpaceSectorBoundsObjectParam.SizeY && static_cast<RealType>(TestedPosZ) >= SimulationSpaceSectorBoundsObjectParam.StartZPos && static_cast<RealType>(TestedPosZ) < SimulationSpaceSectorBoundsObjectParam.StartZPos + SimulationSpaceSectorBoundsObjectParam.SizeZ) || GetSpaceVoxel(TestedPosX, TestedPosY, TestedPosZ) != GetZeroSimulationSpaceVoxel())
++                // [VOXEL THREADS DNA 2026-12] CHANGED: the test of the bounds is the same as before, but a position REFUSED BY THE BOUNDS is counted separately from an occupied voxel -
++                // the caller can then send the whole sector to a level with a larger exclusive region instead of only counting the reaction as not executed.
++                // Before: if (!(bounds) || GetSpaceVoxel(...) != GetZeroSimulationSpaceVoxel()) return false;
++                if (!(static_cast<RealType>(TestedPosX) >= SimulationSpaceSectorBoundsObjectParam.StartXPos && static_cast<RealType>(TestedPosX) < SimulationSpaceSectorBoundsObjectParam.StartXPos + SimulationSpaceSectorBoundsObjectParam.SizeX && static_cast<RealType>(TestedPosY) >= SimulationSpaceSectorBoundsObjectParam.StartYPos && static_cast<RealType>(TestedPosY) < SimulationSpaceSectorBoundsObjectParam.StartYPos + SimulationSpaceSectorBoundsObjectParam.SizeY && static_cast<RealType>(TestedPosZ) >= SimulationSpaceSectorBoundsObjectParam.StartZPos && static_cast<RealType>(TestedPosZ) < SimulationSpaceSectorBoundsObjectParam.StartZPos + SimulationSpaceSectorBoundsObjectParam.SizeZ))
++                {
++                    NumberOfWritesRefusedOutsideAllowedRegionInThread++;
++                    return false;
++                }
++                if (GetSpaceVoxel(TestedPosX, TestedPosY, TestedPosZ) != GetZeroSimulationSpaceVoxel())
+                     return false;
+             }
+         }
+diff --git a/CellEngineProject/CellEngineSimulationParallelTasksExecutionManager.cpp b/CellEngineProject/CellEngineSimulationParallelTasksExecutionManager.cpp
+index f42fbc1..6a27a4b 100644
+--- a/CellEngineProject/CellEngineSimulationParallelTasksExecutionManager.cpp
++++ b/CellEngineProject/CellEngineSimulationParallelTasksExecutionManager.cpp
+@@ -2845,9 +2845,56 @@ void CellEngineSimulationParallelTasksExecutionManager::ClearBuffersOfSectorsAnd
+     WorkerData.ParticlesToDiffuse.clear();
+ }
+ 
++// [VOXEL THREADS DNA 2026-12] NEW: a complex of linked particles larger than this is not handled as one body in the parallel phases
++static constexpr UnsignedInt MaximalNumberOfParticlesInLinkedGroupForVoxelSpaceBlocks = 64;
++
++// [VOXEL THREADS DNA 2026-12] NEW: all particles linked with this particle, through links of links (LinkedParticlesPointersList of every particle found).
++// false = the group is larger than the limit above and is not collected. The buffer belongs to the worker, so no memory is allocated during the execution.
++static bool CollectLinkedGroupOfParticleForVoxelSpaceBlocks(Particle& ParticleObject, std::vector<Particle*>& GroupOfLinkedParticles)
++{
++    GroupOfLinkedParticles.clear();
++    GroupOfLinkedParticles.emplace_back(&ParticleObject);
++
++    for (UnsignedInt IndexOfParticleInGroup = 0; IndexOfParticleInGroup < GroupOfLinkedParticles.size(); IndexOfParticleInGroup++)
++        for (Particle* LinkedParticleObject : GroupOfLinkedParticles[IndexOfParticleInGroup]->LinkedParticlesPointersList)
++            if (LinkedParticleObject != nullptr && std::ranges::find(GroupOfLinkedParticles, LinkedParticleObject) == GroupOfLinkedParticles.end())
++            {
++                if (GroupOfLinkedParticles.size() >= MaximalNumberOfParticlesInLinkedGroupForVoxelSpaceBlocks)
++                    return false;
++
++                GroupOfLinkedParticles.emplace_back(LinkedParticleObject);
++            }
++
++    return true;
++}
++
++// [VOXEL THREADS DNA 2026-12] NEW: the bounding box of a particle is extended by all particles linked with it, because the whole complex is moved as one body
++// and the exclusive region of its level must hold all of it
++static void ExtendBoundingBoxByLinkedGroupOfParticleForVoxelSpaceBlocks(Particle& ParticleObject, std::vector<Particle*>& GroupOfLinkedParticles, UnsignedInt& MinX, UnsignedInt& MaxX, UnsignedInt& MinY, UnsignedInt& MaxY, UnsignedInt& MinZ, UnsignedInt& MaxZ)
++{
++    if (CollectLinkedGroupOfParticleForVoxelSpaceBlocks(ParticleObject, GroupOfLinkedParticles) == false)
++    {
++        MinX = 0, MinY = 0, MinZ = 0;
++        MaxX = CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension - 1, MaxY = MaxX, MaxZ = MaxX;
++
++        return;
++    }
++
++    for (const Particle* ParticleOfGroup : GroupOfLinkedParticles)
++    {
++        UnsignedInt MinXOfParticle, MaxXOfParticle, MinYOfParticle, MaxYOfParticle, MinZOfParticle, MaxZOfParticle;
++        GetBoundingBoxOfListOfVoxels(ParticleOfGroup->ListOfVoxels, MinXOfParticle, MaxXOfParticle, MinYOfParticle, MaxYOfParticle, MinZOfParticle, MaxZOfParticle);
++
++        MinX = std::min(MinX, MinXOfParticle), MaxX = std::max(MaxX, MaxXOfParticle);
++        MinY = std::min(MinY, MinYOfParticle), MaxY = std::max(MaxY, MaxYOfParticle);
++        MinZ = std::min(MinZ, MinZOfParticle), MaxZ = std::max(MaxZ, MaxZOfParticle);
++    }
++}
++
+ // [VOXEL THREADS 2026-12] NEW: level required by the size of one particle of a block (1 - blocks, 2 - super blocks, 3 - serial phase).
+ // SAFETY: the exclusive region is valid only for particles whose voxels lie around a center inside the block. If some code changed voxels
+ // of a particle without its center, the center is corrected here and a particle outside the block is left to the serial phase.
++// [VOXEL THREADS DNA 2026-12] CHANGED: for a particle linked with other particles the whole complex decides the level, because it is moved as one body.
+ std::uint8_t CellEngineSimulationParallelTasksExecutionManager::GetRequiredLevelOfParticleOfVoxelSpaceBlockAndCorrectItsCenter(const VoxelSpaceBlockForThreads& Block, Particle& ParticleObject, VoxelSpaceBlocksWorkerData& WorkerData) const
+ {
+     UnsignedInt MinX, MaxX, MinY, MaxY, MinZ, MaxZ;
+@@ -2862,6 +2909,10 @@ std::uint8_t CellEngineSimulationParallelTasksExecutionManager::GetRequiredLevel
+ 
+     const bool CenterInBlock = (MinX + (MaxX - MinX) / 2 >= Block.StartX && MinX + (MaxX - MinX) / 2 < Block.EndX && MinY + (MaxY - MinY) / 2 >= Block.StartY && MinY + (MaxY - MinY) / 2 < Block.EndY && MinZ + (MaxZ - MinZ) / 2 >= Block.StartZ && MinZ + (MaxZ - MinZ) / 2 < Block.EndZ);
+ 
++    // the center of the particle itself decides which block owns it, but the size of the whole complex decides which exclusive region is needed
++    if (ParticleObject.LinkedParticlesPointersList.empty() == false)
++        ExtendBoundingBoxByLinkedGroupOfParticleForVoxelSpaceBlocks(ParticleObject, WorkerData.GroupOfLinkedParticles, MinX, MaxX, MinY, MaxY, MinZ, MaxZ);
++
+     return (CenterInBlock == true ? GetRequiredLevelOfVoxelsExtentInVoxelSpaceBlocks(MaxX - MinX + 1, MaxY - MinY + 1, MaxZ - MinZ + 1, false) : VoxelSpaceBlocksLevelOfSerialPhase);
+ }
+ 
+@@ -2946,8 +2997,42 @@ void CellEngineSimulationParallelTasksExecutionManager::ExecuteChemicalReactions
+ }
+ 
+ // [VOXEL THREADS 2026-12] NEW: one particle moved by a random vector from {-1, 0, 1}^3 (the same vector for the same particle in the same step, whatever the number of threads)
++// [VOXEL THREADS DNA 2026-12] NEW: DIFFUSION OF A COMPLEX OF LINKED PARTICLES. A particle linked to others (polymerase with its RNA, ribosome with the protein in building,
++// a protein docked to DNA) is a part of one body, so it never diffuses alone. The particle with the smallest unique id of the group moves the whole group by one vector,
++// the other particles of the group do nothing, and a group which holds a nucleotide of DNA or RNA does not move at all, because nucleotides of a chain never move.
++void CellEngineSimulationParallelTasksExecutionManager::MoveLinkedGroupOfParticlesInDiffusionInsideVoxelSpaceBlock(CellEngineVoxelSimulationSpace& WorkerSimulationSpace, const UniqueIdUInt64Type ParticleUniqueId, Particle& ParticleObject, VoxelSpaceBlocksWorkerData& WorkerData) const
++{
++    // a complex larger than the limit does not diffuse at all - its bounding box has already sent it to the serial phase
++    if (CollectLinkedGroupOfParticleForVoxelSpaceBlocks(ParticleObject, WorkerData.GroupOfLinkedParticles) == false)
++        return;
++
++    for (const Particle* ParticleOfGroup : WorkerData.GroupOfLinkedParticles)
++        if (CellEngineUseful::IsDNAorRNA(ParticleOfGroup->ParticleKindId) == true)
++            return;
++
++    for (const Particle* ParticleOfGroup : WorkerData.GroupOfLinkedParticles)
++        if (ParticleOfGroup->ParticleUniqueId < ParticleUniqueId)
++            return;
++
++    const auto [VectorX, VectorY, VectorZ] = GetDiffusionVectorOfParticleInVoxelSpaceBlocks(ParticleUniqueId);
++    if (VectorX == 0 && VectorY == 0 && VectorZ == 0)
++        return;
++
++    WorkerData.DiffusionMovesTried++;
++    if (WorkerSimulationSpace.MoveLinkedGroupOfParticlesByVectorInsideAllowedRegionOfVoxelSpaceBlock(WorkerData.GroupOfLinkedParticles, VectorX, VectorY, VectorZ) == true)
++        WorkerData.DiffusionMovesDone++;
++}
++
++// [VOXEL THREADS DNA 2026-12] CHANGED: a particle which is linked to other particles is moved together with all of them
+ void CellEngineSimulationParallelTasksExecutionManager::MoveParticleInDiffusionInsideVoxelSpaceBlock(CellEngineVoxelSimulationSpace& WorkerSimulationSpace, const UniqueIdUInt64Type ParticleUniqueId, Particle& ParticleObject, VoxelSpaceBlocksWorkerData& WorkerData) const
+ {
++    if (ParticleObject.LinkedParticlesPointersList.empty() == false)
++    {
++        MoveLinkedGroupOfParticlesInDiffusionInsideVoxelSpaceBlock(WorkerSimulationSpace, ParticleUniqueId, ParticleObject, WorkerData);
++
++        return;
++    }
++
+     const auto [VectorX, VectorY, VectorZ] = GetDiffusionVectorOfParticleInVoxelSpaceBlocks(ParticleUniqueId);
+     if (VectorX == 0 && VectorY == 0 && VectorZ == 0)
+         return;
+@@ -3458,6 +3543,11 @@ void CellEngineSimulationParallelTasksExecutionManager::ExecuteWorkerThreadForVo
+     auto& State = *VoxelSpaceBlocksState;
+     auto& WorkerData = State.WorkersData[WorkerIndex];
+ 
++    // [VOXEL THREADS DNA 2026-12] NEW: this worker holds the particles of one block at a time, so a unique id of a particle of another block must not create a ghost particle here
++    FindParticleByUniqueIdWithoutCreatingItInThread = true;
++    NumberOfParticlesNotFoundByUniqueIdInThread = 0;
++    NumberOfWritesRefusedOutsideAllowedRegionInThread = 0;
++
+     // CurrentStepInExecution and CurrentStage are changed only in the completion function of the barrier, when all threads wait - barrier synchronizes them
+     while (State.CurrentStepInExecution < State.NumberOfStepsInExecution)
+     {
+@@ -3479,6 +3569,13 @@ void CellEngineSimulationParallelTasksExecutionManager::ExecuteWorkerThreadForVo
+         SyncPoint->arrive_and_wait();
+     }
+ 
++    // [VOXEL THREADS DNA 2026-12] NEW: the misses counted in this thread are handed over like the measured times - no synchronization during the execution
++    WorkerData.ParticlesNotFoundByUniqueId += NumberOfParticlesNotFoundByUniqueIdInThread;
++    WorkerData.WritesOutsideExclusiveRegion += NumberOfWritesRefusedOutsideAllowedRegionInThread;
++    NumberOfParticlesNotFoundByUniqueIdInThread = 0;
++    NumberOfWritesRefusedOutsideAllowedRegionInThread = 0;
++    FindParticleByUniqueIdWithoutCreatingItInThread = false;
++
+     HandOverMeasuredTimesOfWorkerThreadInVoxelSpaceBlocks(WorkerData);
+ }
+ 
+@@ -3742,10 +3839,47 @@ bool CellEngineSimulationParallelTasksExecutionManager::DoesReactionRequireSeria
+     return false;
+ }
+ 
++// [VOXEL THREADS DNA 2026-12] NEW: the type of the member function stored in ChemicalReaction::SpecialReactionFunction - the functions are declared in
++// CellEngineNucleicAcidsComplexOperations, so &CellEngineChemicalReactionsInSimulationSpace::...SpecialReactionFunction has the type of a pointer to a member of that base class.
++using SpecialReactionMemberFunctionTypeForVoxelSpaceBlocks = bool (CellEngineNucleicAcidsComplexOperations::*)(const std::vector<std::pair<UniqueIdUInt64Type, UnsignedInt>>&, const std::vector<std::pair<UniqueIdUInt64Type, UnsignedInt>>&, const ChemicalReaction&);
++
++// [VOXEL THREADS DNA 2026-12] NEW: is the special function of this reaction one of the given functions? (std::function keeps the member pointer - target gives it back)
++static inline bool IsSpecialReactionFunctionOneOfForVoxelSpaceBlocks(const ChemicalReaction& ReactionObject, const std::initializer_list<SpecialReactionMemberFunctionTypeForVoxelSpaceBlocks> SpecialReactionFunctionsOfTheSameKind)
++{
++    const auto* StoredSpecialReactionFunction = ReactionObject.SpecialReactionFunction.target<SpecialReactionMemberFunctionTypeForVoxelSpaceBlocks>();
++
++    return StoredSpecialReactionFunction != nullptr && std::ranges::find(SpecialReactionFunctionsOfTheSameKind, *StoredSpecialReactionFunction) != SpecialReactionFunctionsOfTheSameKind.end();
++}
++
++// [VOXEL THREADS DNA 2026-12] NEW: level required by the special function of a reaction - WHAT THE FUNCTION WRITES decides, not what lies in the sector.
++// Reading the chain of nucleotides (GoSomeNucleotides, GoToGenomeIndex) is NOT a reason for any level: the walk goes by the pointers Prev and Next and reads
++// only fields which no thread changes during the parallel phases (ParticleKindId, ChainId, GenomeIndex, Prev, Next, PairedNucleotidePtr) - the nucleotides
++// of a chain never move and are never erased, and addresses of particles stay valid, because the particles of a block are kept in nodes of a map which are
++// moved between blocks without moving the particle itself. So no transfer of nucleotides to a thread is needed and no lock is needed for reading.
++std::uint8_t CellEngineSimulationParallelTasksExecutionManager::GetRequiredLevelOfSpecialReactionFunctionForVoxelSpaceBlocks(const ChemicalReaction& ReactionObject)
++{
++    if (ReactionObject.SpecialReactionFunction == nullptr)
++        return VoxelSpaceBlocksLevelOfBlocks;
++
++    // transcription and translation step by step - one nucleotide taken from the proximity of the sector, so everything written stays in the exclusive region of the block
++    if (IsSpecialReactionFunctionOneOfForVoxelSpaceBlocks(ReactionObject, { &CellEngineNucleicAcidsComplexOperations::PolymeraseRNATranscriptionContinueEndedByHairpinSpecialReactionFunction, &CellEngineNucleicAcidsComplexOperations::PolymeraseRNATranscriptionContinueEndedByCodonStopSpecialReactionFunction, &CellEngineNucleicAcidsComplexOperations::RibosomeTranslationContinueSpecialReactionFunction }) == true)
++        return VoxelSpaceBlocksLevelOfBlocks;
++
++    // docking of a polymerase or a ribosome to DNA or RNA - the chain is walked (read only) and the new complex is placed near a nucleotide found by that walk,
++    // which may lie further than the halo of one block, so the larger exclusive region of the super blocks is taken
++    if (IsSpecialReactionFunctionOneOfForVoxelSpaceBlocks(ReactionObject, { &CellEngineNucleicAcidsComplexOperations::PolymeraseRNATranscriptionStartSpecialReactionFunction, &CellEngineNucleicAcidsComplexOperations::PolymeraseRNATranscriptionFullStartSpecialReactionFunction, &CellEngineNucleicAcidsComplexOperations::RibosomeTranslationStartSpecialReactionFunction }) == true)
++        return VoxelSpaceBlocksLevelOfSuperBlocks;
++
++    // cutting and linking of strands changes Prev and Next, and a thread walking the chain cannot be stopped - during the serial phase no other thread walks any chain,
++    // which is what makes every read of a chain in the parallel phases safe. Also every special function which is not known here goes here (safe side).
++    return VoxelSpaceBlocksLevelOfSerialPhase;
++}
++
+ // [VOXEL THREADS 2026-12] NEW: level required by one reaction - by its kinds of particles and by the sizes of its products (a product of an unknown kind goes to the serial phase)
++// [VOXEL THREADS DNA 2026-12] CHANGED: the level required by the special function of the reaction is taken into account as well
+ std::uint8_t CellEngineSimulationParallelTasksExecutionManager::GetRequiredLevelOfChemicalReactionForVoxelSpaceBlocks(const ChemicalReaction& ReactionObject) const
+ {
+-    std::uint8_t RequiredLevel = (DoesReactionRequireSerialPhaseByItsKindsOfParticles(ReactionObject) == true ? VoxelSpaceBlocksLevelOfSerialPhase : VoxelSpaceBlocksLevelOfBlocks);
++    std::uint8_t RequiredLevel = std::max(GetRequiredLevelOfSpecialReactionFunctionForVoxelSpaceBlocks(ReactionObject), static_cast<std::uint8_t>(DoesReactionRequireSerialPhaseByItsKindsOfParticles(ReactionObject) == true ? VoxelSpaceBlocksLevelOfSerialPhase : VoxelSpaceBlocksLevelOfBlocks));
+ 
+     // [VOXEL THREADS 2026-12] CHANGED (with FIX of ERROR 3 OF 5): placement of every product decided separately (IsProductPlacedInRandomPositionForVoxelSpaceBlocks)
+     for (UnsignedInt ProductIndex = 0; ProductIndex < ReactionObject.Products.size(); ProductIndex++)
+@@ -4124,6 +4258,8 @@ void CellEngineSimulationParallelTasksExecutionManager::SumCountersOfWorkerThrea
+         ExecutionStatistics.DiffusionDeferredToSerialPhase += WorkerData.DiffusionDeferredToSerialPhase;
+         ExecutionStatistics.MigratedParticles += WorkerData.MigratedParticles;
+         ExecutionStatistics.CentersCorrected += WorkerData.CentersCorrected;
++        ExecutionStatistics.ParticlesNotFoundByUniqueId += WorkerData.ParticlesNotFoundByUniqueId;
++        ExecutionStatistics.WritesOutsideExclusiveRegion += WorkerData.WritesOutsideExclusiveRegion;
+         ExecutionStatistics.ErrorsCounter += WorkerData.ErrorsCounter;
+     }
+ 
+@@ -4192,6 +4328,8 @@ void CellEngineSimulationParallelTasksExecutionManager::PrintStatisticsOfExecuti
+     LoggersManagerObject.Log(STREAM("SIMULATION IN VOXEL SPACE BLOCKS - steps = " << ExecutionStatistics.NumberOfSteps << " threads = " << ExecutionStatistics.NumberOfWorkerThreads << " blocks = " << ExecutionStatistics.NumberOfBlocks << " (" << ExecutionStatistics.SizeOfBlockX << "x" << ExecutionStatistics.SizeOfBlockY << "x" << ExecutionStatistics.SizeOfBlockZ << ") super block = " << ExecutionStatistics.BlocksInSuperBlockInEachDimension << "^3 blocks"));
+     LoggersManagerObject.Log(STREAM("particles before = " << ExecutionStatistics.NumberOfParticlesBeforeExecution << " after = " << ExecutionStatistics.NumberOfParticlesAfterExecution << " moves tried = " << ExecutionStatistics.DiffusionMovesTried << " done = " << ExecutionStatistics.DiffusionMovesDone << " sectors tried = " << ExecutionStatistics.ReactionSectorsTried << " reactions executed = " << ExecutionStatistics.ReactionsExecuted << " migrated = " << ExecutionStatistics.MigratedParticles << " far migrated = " << ExecutionStatistics.FarMigratedParticles << " corrected centers = " << ExecutionStatistics.CentersCorrected));
+     LoggersManagerObject.Log(STREAM("deferred reactions to super blocks = " << ExecutionStatistics.ReactionsDeferredToSuperBlocks << " to serial phase = " << ExecutionStatistics.ReactionsDeferredToSerialPhase << " deferred diffusion to super blocks = " << ExecutionStatistics.DiffusionDeferredToSuperBlocks << " to serial phase = " << ExecutionStatistics.DiffusionDeferredToSerialPhase << " steps with super blocks phases = " << ExecutionStatistics.StepsWithSuperBlocksPhases << " errors = " << ExecutionStatistics.ErrorsCounter));
++    // [VOXEL THREADS DNA 2026-12] NEW: both counters should stay 0 - a unique id not found in the block of a worker, and a write refused because it would leave the exclusive region
++    LoggersManagerObject.Log(STREAM("particles not found by unique id = " << ExecutionStatistics.ParticlesNotFoundByUniqueId << " writes refused outside exclusive region = " << ExecutionStatistics.WritesOutsideExclusiveRegion));
+     LoggersManagerObject.Log(STREAM("time of sending = " << ExecutionStatistics.TimeOfSendingParticlesInSeconds << " s simulation = " << ExecutionStatistics.TimeOfSimulationInSeconds << " s (serial phases = " << ExecutionStatistics.TimeOfSerialPhasesInSeconds << " s) gathering = " << ExecutionStatistics.TimeOfGatheringParticlesInSeconds << " s"));
+     // [VOXEL THREADS 2026-12] NEW (with FIX of ERROR 5 OF 5): measured times of this execution - sums of all worker threads
+     MeasureTimeStatisticsOfExecution.PrintMeasureTime();
+diff --git a/CellEngineProject/CellEngineSimulationParallelTasksExecutionManager.h b/CellEngineProject/CellEngineSimulationParallelTasksExecutionManager.h
+index a6b27d4..4fcd4d3 100644
+--- a/CellEngineProject/CellEngineSimulationParallelTasksExecutionManager.h
++++ b/CellEngineProject/CellEngineSimulationParallelTasksExecutionManager.h
+@@ -115,6 +115,7 @@ public:
+     // (algorithm described in CellEngineSimulationParallelTasksExecutionManager.cpp at "BEGIN OF NEW CODE")
+     VoxelSpaceBlocksParallelExecutionOptions VoxelSpaceBlocksOptions;    // options of the algorithm - can be changed before every execution (e.g. from ImGui)
+ public:
++    [[nodiscard]] static std::uint8_t GetRequiredLevelOfSpecialReactionFunctionForVoxelSpaceBlocks(const ChemicalReaction& ReactionObject);   // [VOXEL THREADS DNA 2026-12] NEW: what the special function of a reaction writes decides its level (1 blocks, 2 super blocks, 3 serial phase)
+     void GenerateNStepsOfSimulationInVoxelSpaceBlocksInThreads(UnsignedInt NumberOfSteps);                                         // MAIN FUNCTION - N steps (reactions + diffusion) with threads
+     void GenerateNStepsOfSimulationInVoxelSpaceBlocksInThreads(UnsignedInt NumberOfStepsOutside, UnsignedInt NumberOfStepsInside);  // the same, steps = outside * inside
+     void SendParticlesFromMainContainerToVoxelSpaceBlocks();             // main container -> maps of blocks (nodes are moved, never copied)
+@@ -198,6 +199,7 @@ private:
+     [[nodiscard]] UnsignedInt GetNumberOfBlocksInSuperBlockInEachDimension() const;                                                   // k of a super block of k x k x k blocks
+     void BuildAllVoxelSpaceSuperBlocksWithTheirColors(UnsignedInt BlocksInSuperBlock);                                                // super blocks with 8 colors
+     [[nodiscard]] bool DoesReactionRequireSerialPhaseByItsKindsOfParticles(const ChemicalReaction& ReactionObject) const;             // nucleic acids, linked particles, special function
++    void MoveLinkedGroupOfParticlesInDiffusionInsideVoxelSpaceBlock(CellEngineVoxelSimulationSpace& WorkerSimulationSpace, UniqueIdUInt64Type ParticleUniqueId, Particle& ParticleObject, VoxelSpaceBlocksWorkerData& WorkerData) const;   // [VOXEL THREADS DNA 2026-12] NEW: a complex of linked particles diffuses as one body
+     [[nodiscard]] std::uint8_t GetRequiredLevelOfChemicalReactionForVoxelSpaceBlocks(const ChemicalReaction& ReactionObject) const;   // level required by one reaction
+     void PrepareRequiredLevelOfEveryChemicalReactionForVoxelSpaceBlocks();                                                            // levels of all reactions
+     // threads and stages of a step
+diff --git a/CellEngineProject/CellEngineVoxelSimulationSpace.cpp b/CellEngineProject/CellEngineVoxelSimulationSpace.cpp
+index 0ca366b..8b7d5b6 100644
+--- a/CellEngineProject/CellEngineVoxelSimulationSpace.cpp
++++ b/CellEngineProject/CellEngineVoxelSimulationSpace.cpp
+@@ -134,6 +134,65 @@ bool CellEngineVoxelSimulationSpace::MoveParticleByVectorInsideAllowedRegionOfVo
+     return MoveParticleByVectorIfVoxelSpaceIsEmptyAndIsInBounds(ParticleObject, VectorX, VectorY, VectorZ, static_cast<UnsignedInt>(Region.StartXPos), static_cast<UnsignedInt>(Region.StartYPos), static_cast<UnsignedInt>(Region.StartZPos), static_cast<UnsignedInt>(Region.SizeX), static_cast<UnsignedInt>(Region.SizeY), static_cast<UnsignedInt>(Region.SizeZ));
+ }
+ 
++// [VOXEL THREADS DNA 2026-12] NEW: does this point lie inside the exclusive region (block + halo) which the thread processing this block may touch?
++static inline bool IsPointInsideAllowedRegionOfVoxelSpaceBlock(const UnsignedInt PosX, const UnsignedInt PosY, const UnsignedInt PosZ, const SimulationSpaceSectorBounds& Region)
++{
++    return static_cast<RealType>(PosX) >= Region.StartXPos && static_cast<RealType>(PosX) < Region.StartXPos + Region.SizeX && static_cast<RealType>(PosY) >= Region.StartYPos && static_cast<RealType>(PosY) < Region.StartYPos + Region.SizeY && static_cast<RealType>(PosZ) >= Region.StartZPos && static_cast<RealType>(PosZ) < Region.StartZPos + Region.SizeZ;
++}
++
++// [VOXEL THREADS DNA 2026-12] NEW: is this voxel held by one of the particles of the group which is moved now? (then it is free for the group)
++static inline bool IsVoxelHeldByLinkedGroupOfParticles(const SimulationSpaceVoxel VoxelValue, const std::vector<Particle*>& GroupOfLinkedParticles)
++{
++    return std::ranges::any_of(GroupOfLinkedParticles, [VoxelValue](const Particle* ParticleOfGroup){ return ParticleOfGroup->ParticleUniqueId == VoxelValue; });
++}
++
++// [VOXEL THREADS DNA 2026-12] NEW: all particles linked together (a protein - RNA complex, a ribosome with its protein in building) are ONE body - they are moved
++// by one vector together or not at all, otherwise diffusion would tear a complex apart. The move is done only when every new voxel of every particle of the group
++// is free (or held by the group itself) and lies inside the exclusive region of the block processed now.
++bool CellEngineVoxelSimulationSpace::MoveLinkedGroupOfParticlesByVectorInsideAllowedRegionOfVoxelSpaceBlock(const std::vector<Particle*>& GroupOfLinkedParticles, const SignedInt VectorX, const SignedInt VectorY, const SignedInt VectorZ)
++{
++    try
++    {
++        const SimulationSpaceSectorBounds& Region = AllowedRegionOfCurrentlyProcessedVoxelSpaceBlock;
++
++        for (const Particle* ParticleOfGroup : GroupOfLinkedParticles)
++            for (const auto& [X, Y, Z] : ParticleOfGroup->ListOfVoxels)
++            {
++                // the particles of the group must lie inside the exclusive region BEFORE the move as well - a particle of another block belongs to another thread.
++                // Only this case is counted as a write refused outside the region: it means that the level of this complex was too low, which should never happen,
++                // because the level is taken from the bounding box of the whole complex. A NEW position outside the region is normal - the complex simply does not move now.
++                if (IsPointInsideAllowedRegionOfVoxelSpaceBlock(X, Y, Z, Region) == false)
++                {
++                    NumberOfWritesRefusedOutsideAllowedRegionInThread++;
++
++                    return false;
++                }
++
++                if (IsPointInsideAllowedRegionOfVoxelSpaceBlock(static_cast<UnsignedInt>(X + VectorX), static_cast<UnsignedInt>(Y + VectorY), static_cast<UnsignedInt>(Z + VectorZ), Region) == false)
++                    return false;
++
++                if (const auto VoxelValue = GetSpaceVoxel(static_cast<UnsignedInt>(X + VectorX), static_cast<UnsignedInt>(Y + VectorY), static_cast<UnsignedInt>(Z + VectorZ)); VoxelValue != GetZeroSimulationSpaceVoxel() && IsVoxelHeldByLinkedGroupOfParticles(VoxelValue, GroupOfLinkedParticles) == false)
++                    return false;
++            }
++
++        // all voxels of the group are taken away first and only then written at the new positions - a particle of the group must not erase a voxel written by another one
++        for (Particle* ParticleOfGroup : GroupOfLinkedParticles)
++            SetAllVoxelsInListOfVoxelsToValue(ParticleOfGroup->ListOfVoxels, GetZeroSimulationSpaceVoxel());
++
++        for (Particle* ParticleOfGroup : GroupOfLinkedParticles)
++        {
++            MoveAllVoxelsInParticleVoxelListByVector(*ParticleOfGroup, VectorX, VectorY, VectorZ);
++            SetAllVoxelsInListOfVoxelsToValue(ParticleOfGroup->ListOfVoxels, ParticleOfGroup->ParticleUniqueId);
++            ParticleOfGroup->SetCenterCoordinates(ParticleOfGroup->Center.X + static_cast<float>(VectorX), ParticleOfGroup->Center.Y + static_cast<float>(VectorY), ParticleOfGroup->Center.Z + static_cast<float>(VectorZ));
++        }
++
++        return true;
++    }
++    CATCH("moving linked group of particles by vector inside allowed region of voxel space block")
++
++    return false;
++}
++
+ // [VOXEL THREADS 2026-12] NEW: fills the containers of "particles found in proximity" (as FindParticlesInProximityOfSimulationSpaceForSelectedSpace does)
+ // from a given list of particles of a sector, and sets the bounds of the sector for placing products of the reaction.
+ void CellEngineVoxelSimulationSpace::SetParticlesFoundInProximityForVoxelSpaceBlockSector(const std::vector<UniqueIdUInt64Type>& ParticlesInSector, const SimulationSpaceSectorBounds& SectorBounds)
+@@ -204,7 +263,22 @@ ResultOfReactionInVoxelSpaceBlockSector CellEngineVoxelSimulationSpace::Generate
+         if (IsChosenReactionDeferredToHigherLevelInVoxelSpaceBlock(ChosenReactionIdNum, RequiredLevelOfReactions, CurrentLevel, RequiredLevelOfChosenReaction) == true)
+             return ResultOfReactionInVoxelSpaceBlockSector::ReactionDeferredToHigherLevel;
+ 
+-        return FindAndExecuteChosenReaction(ChosenReactionIdNum) == true ? ResultOfReactionInVoxelSpaceBlockSector::ReactionExecuted : ResultOfReactionInVoxelSpaceBlockSector::ReactionNotExecuted;
++        // [VOXEL THREADS DNA 2026-12] NEW: a reaction which wanted to write outside the exclusive region of this block (for example a polymerase docked to a nucleotide found by
++        // walking the chain far from this block) wrote nothing - the placement was refused and the reaction was cancelled - so the whole sector is given to the next level,
++        // which has a larger exclusive region. This is deterministic: it depends on the positions of the particles only, never on which thread was first.
++        const UnsignedInt NumberOfWritesRefusedBeforeReaction = NumberOfWritesRefusedOutsideAllowedRegionInThread;
++
++        if (FindAndExecuteChosenReaction(ChosenReactionIdNum) == true)
++            return ResultOfReactionInVoxelSpaceBlockSector::ReactionExecuted;
++
++        if (NumberOfWritesRefusedOutsideAllowedRegionInThread > NumberOfWritesRefusedBeforeReaction && CurrentLevel < VoxelSpaceBlocksLevelOfSerialPhase)
++        {
++            RequiredLevelOfChosenReaction = static_cast<std::uint8_t>(CurrentLevel + 1);
++
++            return ResultOfReactionInVoxelSpaceBlockSector::ReactionDeferredToHigherLevel;
++        }
++
++        return ResultOfReactionInVoxelSpaceBlockSector::ReactionNotExecuted;
+     }
+     CATCH("generating one random reaction for voxel space block sector")
+ 
+diff --git a/CellEngineProject/CellEngineVoxelSimulationSpace.h b/CellEngineProject/CellEngineVoxelSimulationSpace.h
+index e81a1fc..eae725c 100644
+--- a/CellEngineProject/CellEngineVoxelSimulationSpace.h
++++ b/CellEngineProject/CellEngineVoxelSimulationSpace.h
+@@ -34,6 +34,7 @@ public:
+     void SetProcessingOfVoxelSpaceBlock(bool ProcessingOfVoxelSpaceBlockIsActiveParam, const SimulationSpaceSectorBounds& AllowedRegionParam);
+     // diffusion move of one particle, only inside the exclusive region and only into free voxels
+     bool MoveParticleByVectorInsideAllowedRegionOfVoxelSpaceBlock(Particle& ParticleObject, SignedInt VectorX, SignedInt VectorY, SignedInt VectorZ);
++    bool MoveLinkedGroupOfParticlesByVectorInsideAllowedRegionOfVoxelSpaceBlock(const std::vector<Particle*>& GroupOfLinkedParticles, SignedInt VectorX, SignedInt VectorY, SignedInt VectorZ);   // [VOXEL THREADS DNA 2026-12] NEW: a complex of linked particles moves as one body
+     // one random reaction in one sector (may return the chosen reaction as deferred to a level with a larger exclusive region)
+     // [VOXEL THREADS 2026-12] NEW (refactoring): parts of GenerateOneRandomReactionForVoxelSpaceBlockSector
+     [[nodiscard]] UnsignedInt ChooseOneRandomReactionFromPossibleReactions(const std::set<UnsignedInt>& PossibleReactionsIdNums);                   // one reaction drawn from the possible ones
+diff --git a/CellEngineProject/CellEngineVoxelSpaceBlocksForThreads.h b/CellEngineProject/CellEngineVoxelSpaceBlocksForThreads.h
+index a58e3d1..f722b0d 100644
+--- a/CellEngineProject/CellEngineVoxelSpaceBlocksForThreads.h
++++ b/CellEngineProject/CellEngineVoxelSpaceBlocksForThreads.h
+@@ -26,7 +26,10 @@ struct VoxelSpaceBlocksParallelExecutionOptions
+ {
+     UnsignedInt NumberOfWorkerThreads = 0;                              // 0 = all thread objects (NumberOfXParallelTasksInSimulation * Y * Z); more is not possible
+     UnsignedInt MinimalSizeOfBlock = 0;                                 // 0 = size of reaction sector (32); a block is always a multiple of the reaction sector
+-    bool NucleicAcidsAndLinkedParticlesReactionsInSerialPhase = true;   // true = DNA / RNA, linked particles and reactions with special functions react in the serial phase
++    bool NucleicAcidsAndLinkedParticlesReactionsInSerialPhase = false;  // [VOXEL THREADS DNA 2026-12] CHANGED: true = the old conservative rule - every sector which holds a nucleic acid or a linked
++                                                                       // particle, and every reaction with a special function, goes to the serial phase. false (new) = every reaction gets the level
++                                                                       // it needs from its special function: walking and reading the chain and the continue reactions of transcription and translation
++                                                                       // in the blocks level, docking to DNA or RNA in the super blocks level, cutting and linking of strands in the serial phase
+     bool PinWorkerThreadsToCPUs = true;                                 // worker thread w is bound to CellEngineThreadPinning::GetCPUsForThreads()[w]
+     bool JoinReactionsStatisticsAfterExecution = true;                        // SavedReactionsMap of workers is added to the main object and cleared
+     bool GatherParticlesToMainContainerAfterExecution = true;                 // false = particles stay in blocks for the next execution (faster), but main container is empty
+@@ -98,6 +101,10 @@ struct alignas(64) VoxelSpaceBlocksWorkerData
+     UnsignedInt DiffusionDeferredToSerialPhase = 0;
+     UnsignedInt MigratedParticles = 0;
+     UnsignedInt CentersCorrected = 0;                                   // particles whose Center differed from the center of their voxels (corrected)
++    UnsignedInt ParticlesNotFoundByUniqueId = 0;                        // [VOXEL THREADS DNA 2026-12] NEW: unique ids asked for in this worker which its block did not hold
++    UnsignedInt WritesOutsideExclusiveRegion = 0;                       // [VOXEL THREADS DNA 2026-12] NEW: writes refused because they would leave the exclusive region of the block
++public:
++    std::vector<Particle*> GroupOfLinkedParticles;                      // [VOXEL THREADS DNA 2026-12] NEW: buffer of one complex of linked particles - reused, so no allocation during the execution
+     UnsignedInt ErrorsCounter = 0;
+ public:
+     // [VOXEL THREADS 2026-12] NEW (with FIX of ERROR 5 OF 5): times measured in the worker thread (its own thread_local CellEngineExecutionTimeStatisticsObject),
+@@ -132,6 +139,8 @@ struct VoxelSpaceBlocksExecutionStatistics
+     UnsignedInt MigratedParticles = 0;
+     UnsignedInt FarMigratedParticles = 0;
+     UnsignedInt CentersCorrected = 0;
++    UnsignedInt ParticlesNotFoundByUniqueId = 0;                        // [VOXEL THREADS DNA 2026-12] NEW: unique ids asked for in a block which does not hold them (no ghost particle is created any more)
++    UnsignedInt WritesOutsideExclusiveRegion = 0;                       // [VOXEL THREADS DNA 2026-12] NEW: writes refused because they would leave the exclusive region of the block - such a reaction is cancelled
+     UnsignedInt ErrorsCounter = 0;
+     double TimeOfSendingParticlesInSeconds = 0;
+     double TimeOfSimulationInSeconds = 0;
+diff --git a/Common/Compilation/ConditionalCompilationConstants.h b/Common/Compilation/ConditionalCompilationConstants.h
+index c446fc6..f832fd1 100644
+--- a/Common/Compilation/ConditionalCompilationConstants.h
++++ b/Common/Compilation/ConditionalCompilationConstants.h
+@@ -31,4 +31,11 @@
+ 
+ #define SHORTER_CODE
+ 
++
++// [VOXEL THREADS DNA 2026-12] NEW: back pointer from a DNA or RNA nucleotide to the particle docked to it (polymerase, ribosome, repressor, protein).
++// The pointer is read and written through std::atomic_ref, so a thread which does not own the nucleotide may read it without a data race.
++// Add the ending underscore to the name (BACK_POINTER_FROM_DNA_TO_PARTICLE_DOCKED_TO_DNA_) to compile without the back pointer and to compare the time of execution.
++
++#define BACK_POINTER_FROM_DNA_TO_PARTICLE_DOCKED_TO_DNA
++
+ #endif

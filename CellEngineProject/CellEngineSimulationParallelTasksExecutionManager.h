@@ -115,6 +115,7 @@ public:
     // (algorithm described in CellEngineSimulationParallelTasksExecutionManager.cpp at "BEGIN OF NEW CODE")
     VoxelSpaceBlocksParallelExecutionOptions VoxelSpaceBlocksOptions;    // options of the algorithm - can be changed before every execution (e.g. from ImGui)
 public:
+    [[nodiscard]] static std::uint8_t GetRequiredLevelOfSpecialReactionFunctionForVoxelSpaceBlocks(const ChemicalReaction& ReactionObject);   // [VOXEL THREADS DNA 2026-12] NEW: what the special function of a reaction writes decides its level (1 blocks, 2 super blocks, 3 serial phase)
     void GenerateNStepsOfSimulationInVoxelSpaceBlocksInThreads(UnsignedInt NumberOfSteps);                                         // MAIN FUNCTION - N steps (reactions + diffusion) with threads
     void GenerateNStepsOfSimulationInVoxelSpaceBlocksInThreads(UnsignedInt NumberOfStepsOutside, UnsignedInt NumberOfStepsInside);  // the same, steps = outside * inside
     void SendParticlesFromMainContainerToVoxelSpaceBlocks();             // main container -> maps of blocks (nodes are moved, never copied)
@@ -198,6 +199,7 @@ private:
     [[nodiscard]] UnsignedInt GetNumberOfBlocksInSuperBlockInEachDimension() const;                                                   // k of a super block of k x k x k blocks
     void BuildAllVoxelSpaceSuperBlocksWithTheirColors(UnsignedInt BlocksInSuperBlock);                                                // super blocks with 8 colors
     [[nodiscard]] bool DoesReactionRequireSerialPhaseByItsKindsOfParticles(const ChemicalReaction& ReactionObject) const;             // nucleic acids, linked particles, special function
+    void MoveLinkedGroupOfParticlesInDiffusionInsideVoxelSpaceBlock(CellEngineVoxelSimulationSpace& WorkerSimulationSpace, UniqueIdUInt64Type ParticleUniqueId, Particle& ParticleObject, VoxelSpaceBlocksWorkerData& WorkerData) const;   // [VOXEL THREADS DNA 2026-12] NEW: a complex of linked particles diffuses as one body
     [[nodiscard]] std::uint8_t GetRequiredLevelOfChemicalReactionForVoxelSpaceBlocks(const ChemicalReaction& ReactionObject) const;   // level required by one reaction
     void PrepareRequiredLevelOfEveryChemicalReactionForVoxelSpaceBlocks();                                                            // levels of all reactions
     // threads and stages of a step

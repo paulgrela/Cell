@@ -1,0 +1,11 @@
+START MAIN LOGGER_COMMON
+
+  PASS: reaction without a special function stays in the blocks level
+  PASS: TRANSCRIPTION AND TRANSLATION STEP BY STEP IN THE BLOCKS LEVEL (fully parallel)
+  PASS: DOCKING TO DNA OR RNA IN THE SUPER BLOCKS LEVEL (parallel, 8 colors of super blocks)
+  PASS: CUTTING AND LINKING OF STRANDS IN THE SERIAL PHASE (Prev and Next are changed)
+  PASS: special function unknown to the classification goes to the serial phase (safe side)
+  PASS: no particle docked to a new nucleotide
+  PASS: BACK POINTER OF THE NUCLEOTIDE POINTS AT THE DOCKED PARTICLE
+  PASS: back pointer is cleared when the link is removed
+ALL TESTS PASSED

@@ -7,6 +7,7 @@
 #include <vector>
 #include <string>
 
+#include <atomic>
 #include <algorithm>
 
 #include "DoublyLinkedList.h"
@@ -37,13 +38,44 @@ public:
     std::vector<T*> LinkedParticlesPointersList;
 public:
     std::vector<UniqueIdUInt64Type> LinkedParticlesPointersListTemporary;
+#ifdef BACK_POINTER_FROM_DNA_TO_PARTICLE_DOCKED_TO_DNA
+public:
+    // [VOXEL THREADS DNA 2026-12] NEW: the particle docked to this particle - set on the nucleotide when a polymerase, a ribosome or a protein is linked to it.
+    // LinkedParticlesPointersList may be written by the thread which owns the particle only, but this pointer is read and written through std::atomic_ref,
+    // so a thread walking the chain through Prev and Next may ask whether a site is free without a data race (reading the vector would be a race).
+    T* ParticleDockedToThisParticlePtr = nullptr;
+public:
+    void SetParticleDockedToThisParticle(T* ParticleDockedToThisParticle)
+    {
+        std::atomic_ref(ParticleDockedToThisParticlePtr).store(ParticleDockedToThisParticle, std::memory_order_release);
+    }
+    [[nodiscard]] T* GetParticleDockedToThisParticle() const
+    {
+        return std::atomic_ref(const_cast<T*&>(ParticleDockedToThisParticlePtr)).load(std::memory_order_acquire);
+    }
+    [[nodiscard]] bool IsAnyParticleDockedToThisParticle() const
+    {
+        return GetParticleDockedToThisParticle() != nullptr;
+    }
+#endif
 public:
     void AddNewLinkToParticle(T* NewLinkToParticle)
     {
         LinkedParticlesPointersList.emplace_back(NewLinkToParticle);
+
+        #ifdef BACK_POINTER_FROM_DNA_TO_PARTICLE_DOCKED_TO_DNA
+        if (NewLinkToParticle != nullptr)
+            NewLinkToParticle->SetParticleDockedToThisParticle(static_cast<T*>(this));
+        #endif
     }
     void RemoveLastLinkToParticle()
     {
+        #ifdef BACK_POINTER_FROM_DNA_TO_PARTICLE_DOCKED_TO_DNA
+        if (LinkedParticlesPointersList.empty() == false && LinkedParticlesPointersList.back() != nullptr)
+            if (LinkedParticlesPointersList.back()->GetParticleDockedToThisParticle() == static_cast<T*>(this))
+                LinkedParticlesPointersList.back()->SetParticleDockedToThisParticle(nullptr);
+        #endif
+
         LinkedParticlesPointersList.pop_back();
     }
     void SetLinkToParticle(const UnsignedInt Position, const T* NewLinkToParticle)

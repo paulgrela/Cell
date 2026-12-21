@@ -9,6 +9,14 @@
 #include "CellEngineParticlesVoxelsOperations.h"
 #include "CellEngineBasicParallelTasksExecutionData.h"
 
+// [VOXEL THREADS DNA 2026-12] NEW: in the parallel execution in voxel space blocks a worker holds the particles of ONE block, so asking for a unique id which this block does not hold
+// must not create a particle. operator[] of the map would create a default particle (no kind, no voxels) and insert it - such a ghost particle would then be found by the next
+// collecting of particles of the block, by the checking of consistency, by the counters and by the gathering to the main container. Every worker counts such misses itself
+// (no synchronization) and the counters are summed after the execution.
+inline thread_local bool FindParticleByUniqueIdWithoutCreatingItInThread = false;
+inline thread_local UnsignedInt NumberOfParticlesNotFoundByUniqueIdInThread = 0;
+inline thread_local Particle ParticleNotFoundByUniqueIdInThread;
+
 class CellEngineBasicParticlesOperations : public CellEngineBasicParallelTasksExecutionData
 {
 protected:
@@ -29,8 +37,29 @@ protected:
         }
     }
 public:
+    // [VOXEL THREADS DNA 2026-12] NEW: the particle of this unique id, or nullptr when the container does not hold it - without creating anything
+    inline Particle* FindParticleFromUniqueId(const UniqueIdUInt64Type ParticleUniqueId)
+    {
+        auto& ParticlesOfSpace = GetParticles();
+
+        const auto ParticleIterator = ParticlesOfSpace.find(ParticleUniqueId);
+
+        return ParticleIterator == ParticlesOfSpace.end() ? nullptr : &ParticleIterator->second;
+    }
+    // [VOXEL THREADS DNA 2026-12] CHANGED: in the workers of voxel space blocks the particle is only looked for and a miss is counted and logged instead of creating a ghost particle.
+    // Before: return GetParticles()[ParticleUniqueId];
     inline Particle& GetParticleFromUniqueId(const UniqueIdUInt64Type ParticleUniqueId)
     {
+        if (FindParticleByUniqueIdWithoutCreatingItInThread == true)
+        {
+            if (Particle* ParticleFoundObject = FindParticleFromUniqueId(ParticleUniqueId); ParticleFoundObject != nullptr)
+                return *ParticleFoundObject;
+
+            NumberOfParticlesNotFoundByUniqueIdInThread++;
+
+            return ParticleNotFoundByUniqueIdInThread;
+        }
+
         return GetParticles()[ParticleUniqueId];
     }
 protected:

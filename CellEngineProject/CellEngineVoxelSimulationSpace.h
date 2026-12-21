@@ -34,6 +34,7 @@ public:
     void SetProcessingOfVoxelSpaceBlock(bool ProcessingOfVoxelSpaceBlockIsActiveParam, const SimulationSpaceSectorBounds& AllowedRegionParam);
     // diffusion move of one particle, only inside the exclusive region and only into free voxels
     bool MoveParticleByVectorInsideAllowedRegionOfVoxelSpaceBlock(Particle& ParticleObject, SignedInt VectorX, SignedInt VectorY, SignedInt VectorZ);
+    bool MoveLinkedGroupOfParticlesByVectorInsideAllowedRegionOfVoxelSpaceBlock(const std::vector<Particle*>& GroupOfLinkedParticles, SignedInt VectorX, SignedInt VectorY, SignedInt VectorZ);   // [VOXEL THREADS DNA 2026-12] NEW: a complex of linked particles moves as one body
     // one random reaction in one sector (may return the chosen reaction as deferred to a level with a larger exclusive region)
     // [VOXEL THREADS 2026-12] NEW (refactoring): parts of GenerateOneRandomReactionForVoxelSpaceBlockSector
     [[nodiscard]] UnsignedInt ChooseOneRandomReactionFromPossibleReactions(const std::set<UnsignedInt>& PossibleReactionsIdNums);                   // one reaction drawn from the possible ones

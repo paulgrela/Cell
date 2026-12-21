@@ -1,0 +1,74 @@
+START MAIN LOGGER_COMMON
+
+DIFFUSION STATISTICS:
+NumberOfParticlesMovedInDiffusion = 0 0 2
+NumberOfParticlesMovedInDiffusionWithinInOneSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTaskRejected = 0 0 2
+NumberOfParticlesMovedInDiffusionSentToAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentToCheckInAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionRejectedByAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionConfirmedAfterSentInAnotherParallelTask = 0 0 2
+CHEMICAL REACTIONS STATISTICS:
+RestoredParticlesInCancelledReactions = 32 0 2
+RemovedParticlesInReactions = 12234 0 2
+AddedParticlesInReactions = 10758 0 2
+NumberOfCancelledAReactions = 0 0 2
+NumberOfCancelledBReactions = 16 0 2
+NumberOfCancelledReactions = 16 0 2
+NumberOfExecutedReactions = 7664 0 2
+ErrorCounter = 0 0 2
+GENERAL STATISTICS:
+NumberOfDNAParticles = 0 0 2
+NumberOfAllParticlesInMPISimulation = 0 0 2
+CONSISTENCY OF VOXEL SPACE: particles = 127532 voxels of particles = 2088195 not empty voxels = 2088195 ghost voxels = 0 particles with center different from voxels = 0 ERRORS = 0
+TEST special reactions classified by the function (option false) workers=4 blocks=512 superblock=3^3 particles 129008->127532 mass 148000->148000 G 8->8 | moves 1614061/1845327 reactions 7664/7680 deferred R(super/serial)=1287/1107 D(super/serial)=120/3 special=1107 migrated=91046 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=25.10 ms/step=810.6 (serial 1383.2 ms) fingerprint=6c85a319dcee7e4a
+  PASS: consistent, mass conserved, links valid
+  PASS: special function unknown to the classification goes to the serial phase
+  PASS: no unique id asked for in a block which does not hold it
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 0 (0, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 1 (0, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 1 (0,1,0)
+
+THREAD INDEXES = 2 (1, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 2 (1,0,0)
+
+THREAD INDEXES = 3 (1, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 3 (1,1,0)
+
+NUMBER OF ALL PARTICLES BEFORE SIMULATION = 0
+DIFFUSION STATISTICS:
+NumberOfParticlesMovedInDiffusion = 0 0 2
+NumberOfParticlesMovedInDiffusionWithinInOneSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTaskRejected = 0 0 2
+NumberOfParticlesMovedInDiffusionSentToAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentToCheckInAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionRejectedByAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionConfirmedAfterSentInAnotherParallelTask = 0 0 2
+CHEMICAL REACTIONS STATISTICS:
+RestoredParticlesInCancelledReactions = 32 0 2
+RemovedParticlesInReactions = 12225 0 2
+AddedParticlesInReactions = 10767 0 2
+NumberOfCancelledAReactions = 0 0 2
+NumberOfCancelledBReactions = 16 0 2
+NumberOfCancelledReactions = 16 0 2
+NumberOfExecutedReactions = 7664 0 2
+ErrorCounter = 0 0 2
+GENERAL STATISTICS:
+NumberOfDNAParticles = 0 0 2
+NumberOfAllParticlesInMPISimulation = 0 0 2
+CONSISTENCY OF VOXEL SPACE: particles = 127550 voxels of particles = 2090620 not empty voxels = 2090620 ghost voxels = 0 particles with center different from voxels = 0 ERRORS = 0
+TEST old conservative rule of the sectors (option true) workers=4 blocks=512 superblock=3^3 particles 129008->127550 mass 148000->148000 G 8->8 | moves 1614747/1845892 reactions 7664/7680 deferred R(super/serial)=1220/1427 D(super/serial)=120/3 special=1106 migrated=91116 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=25.13 ms/step=785.7 (serial 1562.4 ms) fingerprint=8d9a7b5e971db3f4
+  PASS: FEWER SECTORS IN THE SERIAL PHASE THAN WITH THE OLD RULE
+  PASS: not fewer reactions executed than with the old rule
+ALL TESTS PASSED

@@ -1,0 +1,74 @@
+START MAIN LOGGER_COMMON
+
+DIFFUSION STATISTICS:
+NumberOfParticlesMovedInDiffusion = 0 0 2
+NumberOfParticlesMovedInDiffusionWithinInOneSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTaskRejected = 0 0 2
+NumberOfParticlesMovedInDiffusionSentToAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentToCheckInAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionRejectedByAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionConfirmedAfterSentInAnotherParallelTask = 0 0 2
+CHEMICAL REACTIONS STATISTICS:
+RestoredParticlesInCancelledReactions = 2 0 2
+RemovedParticlesInReactions = 5208 0 2
+AddedParticlesInReactions = 5655 0 2
+NumberOfCancelledAReactions = 0 0 2
+NumberOfCancelledBReactions = 1 0 2
+NumberOfCancelledReactions = 1 0 2
+NumberOfExecutedReactions = 3621 0 2
+ErrorCounter = 0 0 2
+GENERAL STATISTICS:
+NumberOfDNAParticles = 0 0 2
+NumberOfAllParticlesInMPISimulation = 0 0 2
+CONSISTENCY OF VOXEL SPACE: particles = 129455 voxels of particles = 1979189 not empty voxels = 1979189 ghost voxels = 0 particles with center different from voxels = 0 ERRORS = 0
+TEST DNA in nearly every sector, OLD rule of sectors workers=4 blocks=512 superblock=3^3 particles 129008->129455 mass 148000->148000 G 8->8 | moves 544346/660737 reactions 3621/5120 deferred R(super/serial)=0/5120 D(super/serial)=80/0 special=743 migrated=30492 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=7.96 ms/step=895.9 (serial 4299.7 ms) fingerprint=10fd41ee80ca1f59
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 0 (0, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 0 (0,0,0)
+
+THREAD INDEXES = 1 (0, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 1 (0,1,0)
+
+THREAD INDEXES = 2 (1, 0, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 2 (1,0,0)
+
+THREAD INDEXES = 3 (1, 1, 0)
+Size of arrays to statistics = 1 1 1 1 1
+CurrentThreadIndexes = 3 (1,1,0)
+
+NUMBER OF ALL PARTICLES BEFORE SIMULATION = 0
+DIFFUSION STATISTICS:
+NumberOfParticlesMovedInDiffusion = 0 0 2
+NumberOfParticlesMovedInDiffusionWithinInOneSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentFromOneSectorToAnotherSectorWithinOneParallelTaskRejected = 0 0 2
+NumberOfParticlesMovedInDiffusionSentToAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionSentToCheckInAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionRejectedByAnotherParallelTask = 0 0 2
+NumberOfParticlesToBeMovedInDiffusionConfirmedAfterSentInAnotherParallelTask = 0 0 2
+CHEMICAL REACTIONS STATISTICS:
+RestoredParticlesInCancelledReactions = 2 0 2
+RemovedParticlesInReactions = 5009 0 2
+AddedParticlesInReactions = 5539 0 2
+NumberOfCancelledAReactions = 0 0 2
+NumberOfCancelledBReactions = 1 0 2
+NumberOfCancelledReactions = 1 0 2
+NumberOfExecutedReactions = 3516 0 2
+ErrorCounter = 0 0 2
+GENERAL STATISTICS:
+NumberOfDNAParticles = 0 0 2
+NumberOfAllParticlesInMPISimulation = 0 0 2
+CONSISTENCY OF VOXEL SPACE: particles = 129538 voxels of particles = 1962462 not empty voxels = 1962462 ghost voxels = 0 particles with center different from voxels = 0 ERRORS = 0
+TEST DNA in nearly every sector, NEW rule of reactions workers=4 blocks=512 superblock=3^3 particles 129008->129538 mass 148000->148000 G 8->8 | moves 542873/657790 reactions 3516/5120 deferred R(super/serial)=843/754 D(super/serial)=80/0 special=754 migrated=30406 far=0 | errors=0 consistency=0 brokenlinks=0 | MSD=7.97 ms/step=687.5 (serial 910.3 ms) fingerprint=15b78599e01a8d9c
+  PASS: consistent, mass conserved, links valid
+  PASS: no unique id asked for in a block which does not hold it
+  PASS: FOUR TIMES FEWER SECTORS IN THE SERIAL PHASE THAN WITH THE OLD RULE
+  PASS: TIME OF THE SERIAL PHASES SHORTER THAN WITH THE OLD RULE
+  PASS: as many reactions executed as with the old rule (same physics, different draws)
+ALL TESTS PASSED
