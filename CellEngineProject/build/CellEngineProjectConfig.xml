@@ -3224,9 +3224,9 @@
 			<NumberOfXParallelTasksInSimulation>4</NumberOfXParallelTasksInSimulation>
 			<NumberOfYParallelTasksInSimulation>4</NumberOfYParallelTasksInSimulation>
 			<NumberOfZParallelTasksInSimulation>4</NumberOfZParallelTasksInSimulation>
-			<SizeOfXInOneParallelTaskInSimulationSpace>512</SizeOfXInOneParallelTaskInSimulationSpace>
-			<SizeOfYInOneParallelTaskInSimulationSpace>512</SizeOfYInOneParallelTaskInSimulationSpace>
-			<SizeOfZInOneParallelTaskInSimulationSpace>512</SizeOfZInOneParallelTaskInSimulationSpace>
+			<SizeOfXInOneParallelTaskInSimulationSpace>256</SizeOfXInOneParallelTaskInSimulationSpace>
+			<SizeOfYInOneParallelTaskInSimulationSpace>256</SizeOfYInOneParallelTaskInSimulationSpace>
+			<SizeOfZInOneParallelTaskInSimulationSpace>256</SizeOfZInOneParallelTaskInSimulationSpace>
 			<SizeOfXInOneSectorInOneParallelTaskInSimulationSpace>32</SizeOfXInOneSectorInOneParallelTaskInSimulationSpace>
 			<SizeOfYInOneSectorInOneParallelTaskInSimulationSpace>32</SizeOfYInOneSectorInOneParallelTaskInSimulationSpace>
 			<SizeOfZInOneSectorInOneParallelTaskInSimulationSpace>32</SizeOfZInOneSectorInOneParallelTaskInSimulationSpace>

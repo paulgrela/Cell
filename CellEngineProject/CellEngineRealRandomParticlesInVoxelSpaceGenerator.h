@@ -23,7 +23,35 @@ protected:
     std::tuple<UnsignedInt, UnsignedInt> GetNumberOfParticlesKind(ParticlesTypes ParticleTypeParam, bool AddToTotalNumberOfAllParticles);
     std::tuple<UnsignedInt, UnsignedInt, UnsignedInt> GetRandomPositionInsideSphere(UnsignedInt Radius, UnsignedInt RadiusSize);
 public:
-    void InsertNewRandomParticlesForType(ParticlesTypes ParticleTypeParam, bool ModifyParticleKindIdForRNA, UnsignedInt Radius, UnsignedInt RadiusSize);
+    void InsertNewRandomParticlesForType(ParticlesTypes ParticleTypeParam, bool ModifyParticleKindIdForRNA, UnsignedInt Radius, UnsignedInt RadiusSize, const std::string& CompartmentOfParticles = "c");
+    // [MEMBRANE 2026-12] NEW: the membrane as two shells - the bilayer of lipid, and the peripheral layer where the proteins of the membrane live
+    void GenerateMembraneBilayerOfWholeCell();
+    void GenerateMembraneProteinsInPeripheralLayer();
+    void GenerateExtracellularParticlesOutsideMembrane();
+    void GenerateComplexesOfMembraneInPeripheralLayer();
+    // [TRANSCRIPTION AND TRANSLATION 2026-12] NEW: single free particles, belonging to no chain, which transcription and translation need
+    UnsignedInt GenerateSingleFreeParticlesOfChosenKindInCytoplasm(UniqueIdUInt32Type ParticleKindIdOfFreeParticle, UnsignedInt NumberOfParticlesToGenerate, UnsignedInt RadiusOfCytoplasmInVoxels);
+    // [THE PROTEIN IS BORN HERE 2026-12] NEW: brings ONE particle into being at a chosen place, for a reaction which creates rather than finds
+    UniqueIdUInt64Type AddNewSingleParticleOfChosenKindAtChosenCenter(UniqueIdUInt32Type ParticleKindIdOfNewParticle, const vector3_Real32& CenterOfNewParticle);
+    // [TRANSMEMBRANE 2026-12] NEW: the complexes which CROSS the bilayer, laid along the radius of the cell so they have an inside end and
+    // an outside end. See CellEngineComplexesLocationsOfGenomeLoader.h for why the reactions file cannot say which ones these are.
+    void GenerateComplexesCrossingMembrane();
+    bool GenerateOneComplexCrossingMembrane(UniqueIdUInt32Type ParticleKindIdOfComplex, double DirectionX, double DirectionY, double DirectionZ, UnsignedInt RadiusOfStartOfBilayer, UnsignedInt RadiusOfEndOfPeripheralLayer);
+    [[nodiscard]] static double GetRadiusOfEndOfParticle(const Particle& ParticleObject, bool OuterEnd);
+    [[nodiscard]] static double GetUniformRandomRealValueForPlacingComplexes();
+    [[nodiscard]] static UnsignedInt GetExpectedNumberOfParticlesOfMembraneBilayer(UnsignedInt SizeOfSimulationSpaceInEachDimension);
+    // [PHASES 2026-12] NEW: removes every particle but the nucleotides of the chromosome, so the particles can be generated again around a
+    // chromosome which is already there instead of the chromosome being destroyed
+    void ClearAllParticlesExceptNucleicAcids();
+    [[nodiscard]] UnsignedInt GetNumberOfAllParticlesInSpace() const;
+    // [PER TYPE 2026-12] NEW: how many particles of one type stand in the space now, for the per-type report of each phase of generation
+    [[nodiscard]] UnsignedInt GetNumberOfParticlesInSpaceOfParticleType(ParticlesTypes ParticlesTypesObject) const;
+    static void GetRadiiOfShellsOfMembraneInVoxels(UnsignedInt& RadiusOfStartOfBilayer, UnsignedInt& RadiusOfEndOfBilayer, UnsignedInt& RadiusOfEndOfPeripheralLayer);
+protected:
+    [[nodiscard]] static UniqueIdUInt32Type GetParticleKindIdOfLipid();
+    bool AddOneLipidParticleOfMembrane(UniqueIdUInt32Type ParticleKindIdOfLipid, UnsignedInt PosX, UnsignedInt PosY, UnsignedInt PosZ);
+        UnsignedInt GenerateLipidParticlesBetweenRadii(UniqueIdUInt32Type ParticleKindIdOfLipid, UnsignedInt RadiusOfStart, UnsignedInt RadiusOfEnd);
+public:
     bool TryToGenerateRandomParticlesForType(const std::pair<const UniqueIdUInt32Type, ParticleKind>& ParticleKindObject, UniqueIdUInt32Type ParticleKindId, UnsignedInt Radius, UnsignedInt RadiusSize, UnsignedInt& NumberOfErrors, GeneIdUInt64Type GeneNumId, const std::string& GeneSequence, UnsignedInt GeneSequenceLength);
 public:
     void RemoveParticlesWithChosenParticleKindId(UniqueIdUInt32Type ParticleKindId, UnsignedInt NumberOfParticlesToBeRemoved);

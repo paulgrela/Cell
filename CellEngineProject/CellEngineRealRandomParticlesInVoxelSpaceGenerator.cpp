@@ -8,6 +8,7 @@
 #include "CellEngineDataFile.h"
 #include "CellEngineParticlesKindsManager.h"
 #include "CellEngineRealRandomParticlesInVoxelSpaceGenerator.h"
+#include "CellEngineParticlesPhysicalSizesInVoxelSpace.h"
 
 #ifdef USING_MODULES
 import CellEngineColors;
@@ -233,6 +234,20 @@ bool CellEngineRealRandomParticlesInVoxelSpaceGenerator::TryToGenerateRandomPart
         LoggersManagerObject.Log(STREAM("Gene Number = " << GeneNumId));
 
         UnsignedInt SizeX, SizeY, SizeZ;
+
+        // [SIZES 2026-12] CHANGED - the size of a particle now comes from the mass of what the particle is, and not from a divisor of the
+        // radius of the cell. See CellEngineParticlesPhysicalSizesInVoxelSpace.h for the rule and for the volume budget it produces. The
+        // old formula is kept and is used when UsePhysicalSizesOfParticlesInVoxelSpace is switched off, so the two can be compared.
+        if (CellEngineConfigDataObject.UsePhysicalSizesOfParticlesInVoxelSpace == true)
+        {
+            ParticlesTypes ParticleTypeOfGeneratedParticle = ParticlesTypes::Other;
+
+            if (ParticleKindObject.second.ParticleKindSpecialDataSector.empty() == false)
+                ParticleTypeOfGeneratedParticle = ParticleKindObject.second.ParticleKindSpecialDataSector[0].ParticleType;
+
+            SizeX = SizeY = SizeZ = CellEngineParticlesPhysicalSizesInVoxelSpace::GetRadiusInVoxelsOfParticleOfType(ParticleTypeOfGeneratedParticle, GeneNumId != 0 ? GeneSequenceLength : 0, CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension);
+        }
+        else
         if (GeneNumId != 0)
             SizeX = SizeY = SizeZ = static_cast<UnsignedInt>(pow((GeneSequenceLength / pow(CellEngineConfigDataObject.DivisionFactorForGeneratingPositionsOfParticles, 3.0)), (1.0 / 3.0)));
         else
@@ -301,7 +316,17 @@ UniqueIdUInt32Type GetParticleKindIdForRNA(const UniqueIdUInt32Type ParticleKind
         return ParticleKindId;
 }
 
-void CellEngineRealRandomParticlesInVoxelSpaceGenerator::InsertNewRandomParticlesForType(const ParticlesTypes ParticleTypeParam, const bool ModifyParticleKindIdForRNA, const UnsignedInt Radius, const UnsignedInt RadiusSize)
+// [COMPARTMENTS 2026-12] NEW - true when the kind of particle belongs to the compartment which is being filled. A kind with an empty
+// compartment is treated as cytoplasmic, because that is what every kind added by hand in CellEngineIllinoisDataCreator is.
+bool IsParticleKindOfCompartment(const ParticleKind& ParticleKindObject, const string& CompartmentOfParticles)
+{
+    if (ParticleKindObject.Compartment.empty() == true)
+        return CompartmentOfParticles == "c";
+
+    return ParticleKindObject.Compartment == CompartmentOfParticles;
+}
+
+void CellEngineRealRandomParticlesInVoxelSpaceGenerator::InsertNewRandomParticlesForType(const ParticlesTypes ParticleTypeParam, const bool ModifyParticleKindIdForRNA, const UnsignedInt Radius, const UnsignedInt RadiusSize, const string& CompartmentOfParticles)
 {
     try
     {
@@ -314,6 +339,11 @@ void CellEngineRealRandomParticlesInVoxelSpaceGenerator::InsertNewRandomParticle
 
         for (const auto& ParticleKindObject : ParticlesKindsManagerObject.ParticlesKinds)
             if (ParticleKindObject.second.ParticleKindSpecialDataSector.empty() == false)
+            // [COMPARTMENTS 2026-12] ADDED - the reactions file gives every species a compartment, c for the cytoplasm and e for the space
+            // outside the cell. Until now the compartment was not read here, so all 86 extracellular species of Syn3A_updated.xml were
+            // placed INSIDE the cell, where they do not belong. The caller now says which compartment it is filling, and the position of
+            // the particle comes from a shell of the matching radius.
+            if (IsParticleKindOfCompartment(ParticleKindObject.second, CompartmentOfParticles) == true)
                 for (const auto& ParticleKindSpecialDataObject: ParticleKindObject.second.ParticleKindSpecialDataSector)
                     if (ParticleKindSpecialDataObject.ParticleType == ParticleTypeParam)
                         for (UnsignedInt ParticleCounter = 1; ParticleCounter <= ParticleKindSpecialDataObject.CounterAtStartOfSimulation; ParticleCounter++)
@@ -346,11 +376,39 @@ void CellEngineRealRandomParticlesInVoxelSpaceGenerator::InsertNewRandomParticle
     CATCH("inserting new random particle for type")
 }
 
+// [COMPARTMENTS 2026-12] NEW (moved out of GenerateAllRealRandomParticles) - the 86 extracellular species of the reactions file are placed
+// OUTSIDE the membrane, so the reactions of the compartment e have their substrates where they belong and a transport reaction has one side
+// of the membrane on each side of it. The shell ends three quarters of the way from the membrane to the wall of the box: a particle is drawn
+// around its centre, and a centre at the very wall would put its voxels outside the space, where the index of a voxel wraps round and writes
+// over another particle.
+void CellEngineRealRandomParticlesInVoxelSpaceGenerator::GenerateExtracellularParticlesOutsideMembrane()
+{
+    try
+    {
+        const UnsignedInt Radius2 = CellEngineConfigDataObject.Radius2ForGenerationOfParticles;
+        const UnsignedInt HalfOfTheEdgeOfTheBox = CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension / 2;
+        const UnsignedInt RadiusOfExtracellularSpace = Radius2 + (HalfOfTheEdgeOfTheBox > Radius2 ? (HalfOfTheEdgeOfTheBox - Radius2) * 3 / 4 : 1);
+        const UnsignedInt SizeOfExtracellularSpace = RadiusOfExtracellularSpace > Radius2 ? RadiusOfExtracellularSpace - Radius2 : 1;
+
+        LoggersManagerObject.Log(STREAM("GENERATING EXTRACELLULAR PARTICLES IN THE SHELL FROM RADIUS " << Radius2 << " TO RADIUS " << RadiusOfExtracellularSpace));
+
+        for (const auto ParticleTypeOfExtracellularSpecies : { ParticlesTypes::Basic, ParticlesTypes::Other, ParticlesTypes::Lipid, ParticlesTypes::OtherProtein })
+            InsertNewRandomParticlesForType(ParticleTypeOfExtracellularSpecies, false, RadiusOfExtracellularSpace, SizeOfExtracellularSpace, "e");
+    }
+    CATCH("generating extracellular particles outside membrane")
+}
+
 void CellEngineRealRandomParticlesInVoxelSpaceGenerator::GenerateAllRealRandomParticles()
 {
     try
     {
-        ClearVoxelSpaceAndParticles();
+        // [PHASES 2026-12] CHANGED - this used to clear the space unconditionally, which silently destroyed a chromosome generated before
+        // it. ClearEverything behaves exactly as before and is still the default, so the old button acts as it always did.
+        if (CellEngineConfigDataObject.TypeOfClearingOfSpaceBeforeGeneration == CellEngineConfigData::TypesOfClearingOfSpaceBeforeGeneration::ClearEverything)
+            ClearVoxelSpaceAndParticles();
+        else
+        if (CellEngineConfigDataObject.TypeOfClearingOfSpaceBeforeGeneration == CellEngineConfigData::TypesOfClearingOfSpaceBeforeGeneration::KeepChromosomeAndClearTheRest)
+            ClearAllParticlesExceptNucleicAcids();
 
         CellEngineUseful::SwitchOffLogs();
 
@@ -383,6 +441,8 @@ void CellEngineRealRandomParticlesInVoxelSpaceGenerator::GenerateAllRealRandomPa
         InsertNewRandomParticlesForType(ParticlesTypes::rRNA, true, Radius1, Radius1Size);
 
         InsertNewRandomParticlesForType(ParticlesTypes::Basic, false, Radius1, Radius1Size);
+
+        GenerateExtracellularParticlesOutsideMembrane();
         InsertNewRandomParticlesForType(ParticlesTypes::Lipid, false, Radius1, Radius1Size);
         InsertNewRandomParticlesForType(ParticlesTypes::Other, false, Radius1, Radius1Size);
 

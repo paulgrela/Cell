@@ -63,6 +63,19 @@ public:
     std::string UpperFluxBound;
     std::string LowerFluxBound;
 public:
+    // [DIMENSIONALITY 2026-12] NEW - the propensity of an association is k/(N_A * V) in solution but k/(N_A * SURFACE AREA) on a membrane
+    // and k/(N_A * LENGTH) along DNA, so a rate means nothing without the dimension it belongs to. The field is filled when the reaction is
+    // read from the file, from the compartments of its species, and it is read by the voxel simulation space only.
+    enum class DimensionsOfChemicalReaction : std::uint8_t
+    {
+        ThreeDimensionalInCytoplasm = 0,
+        TwoDimensionalOnMembrane = 1,
+        OneDimensionalOnDNA = 2
+    };
+    DimensionsOfChemicalReaction DimensionOfReaction{ DimensionsOfChemicalReaction::ThreeDimensionalInCytoplasm };
+    // true when the species of the reaction stand on both sides of the membrane, so the reaction moves something across it
+    bool IsTransportThroughMembrane{};
+
     UnsignedInt AdditionalParameter1 = 0;
     UnsignedInt AdditionalParameter2 = 0;
 public:

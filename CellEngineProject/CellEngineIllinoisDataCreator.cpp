@@ -243,10 +243,44 @@ static void GetDataForReactionFromXMLFile(const boost::property_tree::ptree& Pro
     CATCH("getting data for reaction from xml file")
 }
 
+// [DIMENSIONALITY 2026-12] NEW - a reaction gets the dimension it lives in from the compartments of its own species: anything touching the
+// membrane is two dimensional, anything with species on both sides of the membrane also moves something across it. Nothing is one
+// dimensional yet; that is for the reactions which walk along DNA.
+void CellEngineIllinoisDataCreator::SetDimensionAndTransportOfChemicalReaction(ChemicalReaction& ReactionObject)
+{
+    bool AnySpeciesInCytoplasm = false, AnySpeciesInMembrane = false, AnySpeciesOutsideCell = false;
+
+    const auto LookAtCompartmentOfParticleKind = [&](const UniqueIdUInt32Type ParticleKindId)
+    {
+        if (ParticlesKindsManagerObject.ParticlesKinds.contains(ParticleKindId) == false)
+            return;
+
+        const string& CompartmentOfParticleKind = ParticlesKindsManagerObject.GetParticleKind(ParticleKindId).Compartment;
+
+        if (CompartmentOfParticleKind == "m")
+            AnySpeciesInMembrane = true;
+        else
+        if (CompartmentOfParticleKind == "e")
+            AnySpeciesOutsideCell = true;
+        else
+            AnySpeciesInCytoplasm = true;
+    };
+
+    for (const auto& ReactantObject : ReactionObject.Reactants)
+        LookAtCompartmentOfParticleKind(ReactantObject.ParticleKindId);
+    for (const auto& ProductObject : ReactionObject.Products)
+        LookAtCompartmentOfParticleKind(ProductObject.ParticleKindId);
+
+    ReactionObject.IsTransportThroughMembrane = (AnySpeciesOutsideCell == true && AnySpeciesInCytoplasm == true);
+    ReactionObject.DimensionOfReaction = (AnySpeciesInMembrane == true || ReactionObject.IsTransportThroughMembrane == true) ? ChemicalReaction::DimensionsOfChemicalReaction::TwoDimensionalOnMembrane : ChemicalReaction::DimensionsOfChemicalReaction::ThreeDimensionalInCytoplasm;
+}
+
 void CellEngineIllinoisDataCreator::AddXMLChemicalReaction(ChemicalReaction& ReactionObject)
 {
     try
     {
+        SetDimensionAndTransportOfChemicalReaction(ReactionObject);
+
         if (ChemicalReactionsManagerObject.ChemicalReactionsPosFromIdStr.contains(ReactionObject.ChemicalReactionIdStr) == false)
         {
             LoggersManagerObject.Log(STREAM("ADDED NEW TYPE OF REACTION ID_STR = " << ReactionObject.ChemicalReactionIdStr));
@@ -678,9 +712,40 @@ void CellEngineIllinoisDataCreator::ReadNewChemicalReactionsFromFiles()
 {
     try
     {
-        ReadNewReactionsFromXMLFile(string(".") + OS_DIR_SEP + string("data") + OS_DIR_SEP + string("reactions") + OS_DIR_SEP + string("Syn3A_updated.xml"));
+        ReadNewReactionsFromXMLFile(string(".") + OS_DIR_SEP + string("data") + OS_DIR_SEP + string("reactions") + OS_DIR_SEP + GetNameOfFileOfReactionsForCurrentTypeOfSpace());
+
+        // [MOVED 2026-12] The four special reactions are NO LONGER added here. PreprocessAllChemicalReactions runs later, when the whole
+        // cell is generated, and it REBUILDS the vector of reactions - it grew from 551 to 695 entries - while the map which says where each
+        // reaction lives was left pointing at the old places. Reaction 151 was then found with an EMPTY list of ingredients, no kind could be
+        // associated with it, and the matcher could never consider it. They are added in the phases manager instead, straight AFTER that
+        // rebuilding and straight BEFORE the kinds are linked with the reactions, which is the only order in which both stay correct.
     }
     CATCH("reading new chemical reactions from file")
+}
+
+// [SIZES 2026-12] CHANGED - this file loads the data for BOTH spaces, so the new number of ribosomes must not reach the full atom space.
+// The voxel simulation space gets the measured 500; the full atom space keeps the 100 it always had, until it is changed there on purpose.
+// [COMPLEXES 2026-12] NEW - the file of reactions which carries the complexes. Only the VOXEL simulation space reads the new versions; the
+// full atom space keeps Syn3A_updated.xml, so nothing here reaches it until it is changed there on purpose.
+string CellEngineIllinoisDataCreator::GetNameOfFileOfReactionsForCurrentTypeOfSpace()
+{
+    if (CellEngineConfigDataObject.TypeOfSpace != CellEngineConfigData::TypesOfSpace::VoxelSimulationSpace)
+        return "Syn3A_updated.xml";
+
+    switch (CellEngineConfigDataObject.TypeOfGenerationOfComplexesOfProteins)
+    {
+        case CellEngineConfigData::TypesOfGenerationOfComplexesOfProteins::InOneStepFromSubunits : return "Syn3A_updated_Ver1.xml";
+        case CellEngineConfigData::TypesOfGenerationOfComplexesOfProteins::StepByStepWithIntermediates : return "Syn3A_updated_Ver2.xml";
+
+        default : return "Syn3A_updated.xml";
+    }
+}
+
+UnsignedInt CellEngineIllinoisDataCreator::GetNumberOfRibosomesForCurrentTypeOfSpace()
+{
+    constexpr UnsignedInt NumberOfRibosomesInFullAtomSpaceAsBefore = 100;
+
+    return CellEngineConfigDataObject.TypeOfSpace == CellEngineConfigData::TypesOfSpace::VoxelSimulationSpace ? CellEngineConfigDataObject.NumberOfRibosomesToGenerate : NumberOfRibosomesInFullAtomSpaceAsBefore;
 }
 
 void CellEngineIllinoisDataCreator::ReadAllIllinoisDataFromFiles()
@@ -712,9 +777,21 @@ void CellEngineIllinoisDataCreator::ReadAllIllinoisDataFromFiles()
 
         CheckHowManyParticlesKindsHasCounterAtStartOfSimulationEquZeroAndAddThem(true);
 
-        ParticlesKindsManagerObject.AddSingleParticleKind(ParticlesTypes::Ribosome, ParticleKindId, "particle_RIBOSOME", "Ribosome70S", "R70S", -1, 0, "c", 100);
+        // [SIZES 2026-12] CHANGED - 100 was a round number with nothing behind it. This organism is measured to hold about 500 ribosomes,
+        // and the concentration row ribosome_c of Escher_metData.csv says the same once it is read as molar and not as millimolar
+        // (1.278e-05 M in 0.0335 fL gives 258 particles, and the proteomics file counts the small subunit protein S3 at 1001 copies, so
+        // the true number is between those two). The count is taken from the configuration so that it can be changed without a rebuild.
+        ParticlesKindsManagerObject.AddSingleParticleKind(ParticlesTypes::Ribosome, ParticleKindId, "particle_RIBOSOME", "Ribosome70S", "R70S", -1, 0, "c", GetNumberOfRibosomesForCurrentTypeOfSpace());
         ParticlesKindsManagerObject.AddSingleParticleKind(ParticlesTypes::DNAPolymerase, ParticleKindId, "particle_DNAPolymerase", "DNAPolymerase", "dnapol", -1, 0, "c", 10);
         ParticlesKindsManagerObject.AddSingleParticleKind(ParticlesTypes::RNAPolymerase, ParticleKindId, "particle_RNAPolymerase", "RNAPolymerase", "rnapol", -1, 0, "c", 400);
+
+        // [LIPIDS 2026-12] ADDED - until now there was NO kind of particle of type Lipid anywhere in this path: the only ones are in the PDB
+        // and the CIF readers, so every mode of the generator of the membrane found nothing to place and the whole membrane was inert. The
+        // kind is created with a counter of zero because the bilayer is not placed by a counter but by geometry, shell by shell, in
+        // CellEngineMembraneInVoxelSpaceGenerator.cpp. Compartment m, like the lipids of the structural readers.
+        // Only the VOXEL simulation space gets it, so nothing here reaches the full atom space.
+        if (CellEngineConfigDataObject.TypeOfSpace == CellEngineConfigData::TypesOfSpace::VoxelSimulationSpace)
+            ParticlesKindsManagerObject.AddSingleParticleKind(ParticlesTypes::Lipid, ParticleKindId, "particle_LIPID", "LipidOfMembrane", "lipid", -1, 0, "m", 0);
 
         ParticlesKindsManagerObject.PrintAllParticleKinds();
 
@@ -734,4 +811,66 @@ void CellEngineIllinoisDataCreator::ReadGenes()
         PrintGenesFile();
     }
     CATCH("reading all illinois data from file")
+}
+// [TRANSCRIPTION AND TRANSLATION 2026-12] NEW: the four special reactions of transcription and of translation, registered beside the
+// reactions which come from the data of Illinois and from the file of reactions, so that the path of ADD ILLINOIS DATA can use them.
+//
+// They are NOT the reactions with Ethanol from AddTestChemicalReactions, which are only for tests and are never used here. They are the
+// real ones: the polymerase is particle_RNAPolymerase and the ribosome is particle_RIBOSOME, and the data of Illinois registers kinds
+// under exactly those two names, with 400 copies of the polymerase and 500 of the ribosome in the voxel space, so the names already agree
+// and nothing has to be renamed.
+//
+// Two kinds of particle have to exist as well, and neither of them comes from the data of Illinois:
+//   RNANucleotide              - a single free nucleotide of RNA, which the polymerase takes as the first nucleotide of the new RNA
+//   ProteinInBuildingProcess   - the protein which is being built, to which the ribosome attaches before it adds amino acids
+void CellEngineIllinoisDataCreator::AddChemicalReactionsOfTranscriptionAndTranslation()
+{
+    try
+    {
+        if (ParticlesKindsManagerObject.GetParticleKindFromStrId("RNANucleotide").has_value() == false)
+            ParticlesKindsManagerObject.AddSingleParticleKind(ParticlesTypes::DNANucleotide, CellEngineConfigDataObject.RNAIdentifier, "RNANucleotide", "RNANucleotide", "rna", -1, 0, "c", 1);
+
+        if (ParticlesKindsManagerObject.GetParticleKindFromStrId("ProteinInBuildingProcess").has_value() == false)
+            ParticlesKindsManagerObject.AddSingleParticleKind(ParticlesTypes::ProteinInBuildingProcess, CellEngineConfigDataObject.ProteinInBuildingProcessIdentifier, "ProteinInBuildingProcess", "ProteinInBuildingProcess", "ProteinInBuildingProcess", -1, 0, "c", 1);
+
+        const auto ParticleKindOfPolymerase = ParticlesKindsManagerObject.GetParticleKindFromStrId("particle_RNAPolymerase");
+        const auto ParticleKindOfRibosome = ParticlesKindsManagerObject.GetParticleKindFromStrId("particle_RIBOSOME");
+        const auto ParticleKindOfProteinInBuildingProcess = ParticlesKindsManagerObject.GetParticleKindFromStrId("ProteinInBuildingProcess");
+        const auto ParticleKindOfPyrophosphate = ParticlesKindsManagerObject.GetParticleKindFromStrId("M_ppi_c");
+        const auto ParticleKindOfGuanosineTriphosphate = ParticlesKindsManagerObject.GetParticleKindFromStrId("M_gtp_c");
+        const auto ParticleKindOfTransferRNAOfLeucine = ParticlesKindsManagerObject.GetParticleKindFromStrId("M_trnaleu_c");
+
+        if (ParticleKindOfPolymerase.has_value() == false || ParticleKindOfRibosome.has_value() == false)
+        {
+            LoggersManagerObject.Log(STREAM("THE KIND OF THE POLYMERASE OR OF THE RIBOSOME IS NOT REGISTERED - the reactions of transcription and of translation are not added"));
+
+            return;
+        }
+
+        // [FAMILY OF THE -10 ELEMENT 2026-12] N means ANY of the four letters. CompareIUPACNucleotideCode already understands the codes of
+        // IUPAC and returns true for N against anything, so the whole family TANAAT is matched by this one sequence and no extra code is
+        // needed for the comparison itself.
+        const std::string SequenceOfBox10OfPromoter = "TANAAT";
+
+        // TRANSCRIPTION, START. The polymerase must stand by a stretch of DNA whose letters are the hexamer of the promoter, AND the
+        // position of that stretch must be in the table of promoters, which is what CheckIfThisIsPromoter tests.
+        ChemicalReactionsManagerObject.AddChemicalReaction(ChemicalReaction(151, "POLYMERASE RNA START SEQ", "DNA+RNA+rnapol+", { { ParticleKindOfPolymerase.value().ParticleKindId, 1, "", false }, { CellEngineConfigDataObject.DNAIdentifier, 1, SequenceOfBox10OfPromoter, false, &CheckIfThisIsPromoter }, { CellEngineConfigDataObject.DNAIdentifier, 0, RNAStartSequence, false } }, {}, &CellEngineChemicalReactionsInSimulationSpace::PolymeraseRNATranscriptionFullStartSpecialReactionFunction, "links rna polymerase particle with DNA when found sequence and joins first nucleotide"));
+
+        // TRANSCRIPTION, ONE STEP FURTHER. Adds one nucleotide to the RNA and gives back one molecule of pyrophosphate, and stops when the
+        // letters read forward from the DNA are the stem of a terminator.
+        if (ParticleKindOfPyrophosphate.has_value() == true)
+            ChemicalReactionsManagerObject.AddChemicalReaction(ChemicalReaction(152, "POLYMERASE RNA CONTINUE", "DNA+rnapol+", { { ParticleKindOfPolymerase.value().ParticleKindId, 1, "", false, { CellEngineConfigDataObject.RNAIdentifier, CellEngineConfigDataObject.DNAIdentifier } } }, { { ParticleKindOfPyrophosphate.value().ParticleKindId, 1, "", false } }, &CellEngineChemicalReactionsInSimulationSpace::PolymeraseRNATranscriptionContinueEndedByHairpinSpecialReactionFunction, "links new nucleotide that fits nucleotide in DNA if free nucleotides are found in proximity"));
+
+        // TRANSLATION, START. The ribosome attaches to the protein being built and to an RNA whose beginning is the starting sequence, and
+        // one molecule of guanosine triphosphate is used up.
+        if (ParticleKindOfProteinInBuildingProcess.has_value() == true && ParticleKindOfGuanosineTriphosphate.has_value() == true)
+            ChemicalReactionsManagerObject.AddChemicalReaction(ChemicalReaction(171, "RIBOSOME RNA START SEQ", "GTP+R70S+RNA+", { { ParticleKindOfRibosome.value().ParticleKindId, 1, "", false }, { ParticleKindOfProteinInBuildingProcess.value().ParticleKindId, 1, "", false }, { CellEngineConfigDataObject.DNAIdentifier, 0, RNAStartSequence, false }, { ParticleKindOfGuanosineTriphosphate.value().ParticleKindId, 1, "", true } }, { }, &CellEngineChemicalReactionsInSimulationSpace::RibosomeTranslationStartSpecialReactionFunction, "links ribosome particle with RNA when found sequence and joins first nucleotide"));
+
+        // TRANSLATION, ONE STEP FURTHER. Adds one amino acid to the protein and gives back the transfer RNA which carried it.
+        if (ParticleKindOfTransferRNAOfLeucine.has_value() == true)
+            ChemicalReactionsManagerObject.AddChemicalReaction(ChemicalReaction(172, "RIBOSOME RNA CONTINUE", "R70S+RNA+", { { ParticleKindOfRibosome.value().ParticleKindId, 1, "", false, { CellEngineConfigDataObject.ProteinInBuildingProcessIdentifier, CellEngineConfigDataObject.RNAIdentifier } } }, { { ParticleKindOfTransferRNAOfLeucine.value().ParticleKindId, 1, "", false } }, &CellEngineChemicalReactionsInSimulationSpace::RibosomeTranslationContinueSpecialReactionFunction, "links new amino acid carried by transfer RNA to the protein being built"));
+
+        LoggersManagerObject.Log(STREAM("REACTIONS OF TRANSCRIPTION AND OF TRANSLATION ADDED: all reactions now = " << ChemicalReactionsManagerObject.ChemicalReactionsPosFromId.size()));
+    }
+    CATCH("adding chemical reactions of transcription and translation")
 }

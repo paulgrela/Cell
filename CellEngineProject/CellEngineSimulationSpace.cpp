@@ -9,6 +9,7 @@
 
 #include "CellEngineDataFile.h"
 #include "CellEngineSimulationSpace.h"
+#include "CellEngineComplexesLocationsOfGenomeLoader.h"
 #include "CellEngineChemicalReactionsManager.h"
 #include "CellEngineSimulationExecutionMeasureTimeStatisticsData.h"
 #include "CellEngineMPIProcess.h"
@@ -406,6 +407,12 @@ bool CellEngineSimulationSpace::MakeChemicalReaction(ChemicalReaction& ReactionO
         if (FoundInProximity == false)
             return false;
 
+        // [TRANSPORT 2026-12] ADDED - a reaction which moves something across the membrane may be restricted to the membrane itself. The test
+        // is placed HERE, after the particles have been chosen, and NOT inside GetAllPossibleReactionsFromParticlesInProximity, which stays
+        // exactly as it was.
+        if (IsReactionOfTransportAllowedAtPositionsOfChosenParticles(ReactionObject, ParticlesIndexesChosenForReaction) == false)
+            return false;
+
         DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.LogUnconditional(STREAM("Reaction Step 1 - chosen particles for reaction from all particles in proximity" << endl));)
 
         ListOfCentersType Centers;
@@ -631,4 +638,50 @@ void CellEngineSimulationSpace::SetIncSimulationStepNumber()
 void CellEngineSimulationSpace::SaveParticlesStatisticsOnce()
 {
     SaveParticlesStatistics();
+}
+
+// [TRANSPORT 2026-12] NEW - true when this reaction is allowed to happen where its particles stand. Everything but a transport reaction is
+// always allowed, and so is every reaction when the mode is AnywhereOnBoundary, so the cost in that case is one comparison of an enum.
+// With OnlyAtMembraneOfCell a transport reaction needs at least one of its particles inside the shells of the membrane, which is where a
+// channel complex sits - the reactions file names no transporter protein, so the position of the participants is what can be tested.
+bool CellEngineSimulationSpace::IsReactionOfTransportAllowedAtPositionsOfChosenParticles(const ChemicalReaction& ReactionObject, const std::vector<std::pair<UniqueIdUInt64Type, UnsignedInt>>& ParticlesIndexesChosenForReaction)
+{
+    if (ReactionObject.IsTransportThroughMembrane == false || CellEngineConfigDataObject.TypeOfTransportThroughMembrane == CellEngineConfigData::TypesOfTransportThroughMembrane::AnywhereOnBoundary)
+        return true;
+
+    // the strictest mode: at least one of the chosen particles must BE a complex which crosses the bilayer, so the substrate really goes
+    // through a channel. The 124 transport reactions of the model name no transporter, so this is tested on the particles themselves.
+    if (CellEngineConfigDataObject.TypeOfTransportThroughMembrane == CellEngineConfigData::TypesOfTransportThroughMembrane::OnlyThroughComplexCrossingMembrane)
+    {
+        for (const auto& [ParticleUniqueId, NumberOfParticlesOfReactant] : ParticlesIndexesChosenForReaction)
+            if (ComplexesLocationsOfGenomeLoaderObject.IsParticleKindCrossingMembrane(GetParticleFromUniqueId(ParticleUniqueId).ParticleKindId) == true)
+                return true;
+
+        return false;
+    }
+
+    UnsignedInt RadiusOfStartOfBilayer, RadiusOfEndOfBilayer, RadiusOfEndOfPeripheralLayer;
+    CellEngineRealRandomParticlesInVoxelSpaceGenerator::GetRadiiOfShellsOfMembraneInVoxels(RadiusOfStartOfBilayer, RadiusOfEndOfBilayer, RadiusOfEndOfPeripheralLayer);
+
+    const double CentreOfSpaceInVoxels = 0.5 * static_cast<double>(CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension);
+    const double SquareOfRadiusOfStart = static_cast<double>(RadiusOfStartOfBilayer) * static_cast<double>(RadiusOfStartOfBilayer);
+    const double SquareOfRadiusOfEnd = static_cast<double>(RadiusOfEndOfPeripheralLayer) * static_cast<double>(RadiusOfEndOfPeripheralLayer);
+
+    for (const auto& [ParticleUniqueId, NumberOfParticlesOfReactant] : ParticlesIndexesChosenForReaction)
+    {
+        {
+            const Particle& ParticleObject = GetParticleFromUniqueId(ParticleUniqueId);
+
+            const double DistanceX = static_cast<double>(ParticleObject.Center.X) - CentreOfSpaceInVoxels;
+            const double DistanceY = static_cast<double>(ParticleObject.Center.Y) - CentreOfSpaceInVoxels;
+            const double DistanceZ = static_cast<double>(ParticleObject.Center.Z) - CentreOfSpaceInVoxels;
+
+            const double SquareOfDistance = DistanceX * DistanceX + DistanceY * DistanceY + DistanceZ * DistanceZ;
+
+            if (SquareOfDistance >= SquareOfRadiusOfStart && SquareOfDistance <= SquareOfRadiusOfEnd)
+                return true;
+        }
+    }
+
+    return false;
 }

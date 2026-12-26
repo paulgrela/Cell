@@ -21,8 +21,17 @@ private:
 public:
     void ReadAllIllinoisDataFromFiles();
 public:
+    // [SIZES 2026-12] NEW: the data is loaded for both spaces, so the number of ribosomes is chosen by the space which is being simulated
+    [[nodiscard]] static UnsignedInt GetNumberOfRibosomesForCurrentTypeOfSpace();
+    // [COMPLEXES 2026-12] NEW: which file of reactions to read - the complexes are only in the versions read by the voxel space
+    [[nodiscard]] static std::string GetNameOfFileOfReactionsForCurrentTypeOfSpace();
+    // [DIMENSIONALITY 2026-12] NEW: fills DimensionOfReaction and IsTransportThroughMembrane from the compartments of the species
+    static void SetDimensionAndTransportOfChemicalReaction(ChemicalReaction& ReactionObject);
+public:
     void ReadChemicalReactionsFromFiles();
     void ReadNewChemicalReactionsFromFiles();
+    // [TRANSCRIPTION AND TRANSLATION 2026-12] NEW: the four special reactions, registered beside the reactions of the data of Illinois
+    static void AddChemicalReactionsOfTranscriptionAndTranslation();
     static void ReadReactionsFromJSONFile(const std::string& FileName, bool ReadFromFile);
     void ReadReactionsFromXMLFile(const std::string& FileName);
     void ReadNewReactionsFromXMLFile(const std::string& FileName);

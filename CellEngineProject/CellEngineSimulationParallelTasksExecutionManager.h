@@ -263,11 +263,21 @@ private:
     [[nodiscard]] std::uint8_t GetRequiredLevelOfVoxelsExtentInVoxelSpaceBlocks(UnsignedInt ExtentX, UnsignedInt ExtentY, UnsignedInt ExtentZ, bool ExtentOfNewProductPlacedInRandomPosition) const;   // level by size
     void DeferReactionOfSectorOfVoxelSpaceBlock(VoxelSpaceBlockForThreads& Block, UnsignedInt SectorIndexInBlock, UnsignedInt ReactionIdNum, std::uint8_t RequiredLevel, VoxelSpaceBlocksWorkerData& WorkerData);   // reaction -> later level
     void DeferDiffusionOfParticleOfVoxelSpaceBlock(VoxelSpaceBlockForThreads& Block, UniqueIdUInt64Type ParticleUniqueId, std::uint8_t RequiredLevel, VoxelSpaceBlocksWorkerData& WorkerData);                        // diffusion -> later level
-    [[nodiscard]] std::tuple<SignedInt, SignedInt, SignedInt> GetDiffusionVectorOfParticleInVoxelSpaceBlocks(UniqueIdUInt64Type ParticleUniqueId) const;   // random vector from hash(seed, step, particle)
+    [[nodiscard]] std::tuple<SignedInt, SignedInt, SignedInt> GetDiffusionVectorOfParticleInVoxelSpaceBlocks(UniqueIdUInt64Type ParticleUniqueId, UniqueIdUInt32Type ParticleKindId) const;   // random vector from hash(seed, step, particle)
     void PrepareOrderOfColorsAndBlocksForNextStepInVoxelSpaceBlocks();                                                                                    // random order of colors, order of blocks
     [[nodiscard]] std::uint64_t GetSeedForSectorOfVoxelSpaceBlock(const VoxelSpaceBlockForThreads& Block, UnsignedInt SectorIndexInBlock, std::uint8_t Level) const;   // seed from hash(seed, step, sector)
+    // [DIFFUSION 2026-12] NEW: one hop probability per kind of particle, so that a large particle moves more slowly than a small one
+    void PrepareHopProbabilitiesOfParticlesKindsForVoxelSpaceBlocks();
+    // [REACTIONS WHICH WALK A CHAIN 2026-12] NEW: marks the kinds whose reactions read or write along a chain of nucleic acid, so that such
+    // a reaction is executed in the serial phase even when the particle itself carries no link, as a polymerase before it docks does not
+    void PrepareKindsWhoseReactionsWalkChainsForVoxelSpaceBlocks();                                                             // table filled once, from the radius of every kind
+    [[nodiscard]] std::uint32_t GetHopThresholdOfParticleKind(UniqueIdUInt32Type ParticleKindId) const;                            // 0 = never hops, 2^32-1 = hops at every step
 private:
     std::unique_ptr<VoxelSpaceBlocksStateForThreads> VoxelSpaceBlocksState;    // blocks, maps of particles, counters - created at the first execution, kept between executions
+    // [DIFFUSION 2026-12] NEW: indexed by ParticleKindId. Empty means every particle hops at every step, which is what the code did before.
+    std::vector<std::uint32_t> HopThresholdsOfParticlesKinds;
+    // [REACTIONS WHICH WALK A CHAIN 2026-12] NEW: one byte for every kind, so the hot path costs one reading and no search
+    std::vector<std::uint8_t> KindsWhoseReactionsWalkChains;
     // [VOXEL THREADS 2026-12] END OF NEW DECLARATIONS
 private:
     SimulationSpaceForParallelExecutionContainer<CellEngineSimulationSpace>& SimulationSpaceDataForThreads;

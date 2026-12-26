@@ -64,6 +64,8 @@ protected:
     bool PlaceNewProductParticleInSpaceInNewRandomPositionOrCancelReaction(UniqueIdUInt64Type ParticleUniqueId, const vector<Particle>& ParticlesBackup, const vector<UniqueIdUInt64Type>& CreatedParticlesIndexes, UnsignedInt CenterIndex, const ListOfCentersType& Centers, ParticleKind& ParticleKindObjectForProduct, chrono::high_resolution_clock::time_point start_time);
 protected:
     bool IsChemicalReactionPossible(const ChemicalReaction& ReactionObject) override;
+    // [TRANSPORT 2026-12] NEW: whether a reaction that crosses the membrane may happen where its chosen particles stand
+    [[nodiscard]] bool IsReactionOfTransportAllowedAtPositionsOfChosenParticles(const ChemicalReaction& ReactionObject, const std::vector<std::pair<UniqueIdUInt64Type, UnsignedInt>>& ParticlesIndexesChosenForReaction);
     bool MakeChemicalReaction(ChemicalReaction& ReactionObject) override;
 public:
     explicit CellEngineSimulationSpace(ParticlesContainer<Particle>& ParticlesParam) : Particles(ParticlesParam)

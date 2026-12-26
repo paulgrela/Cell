@@ -118,7 +118,11 @@ void FindPromotersAndStartCodons2(const std::string& GenomeStr, const bool Switc
     try
     {
         const vector<string> Promoter35BoxesList = { "TTGACA", "TTTACA", "CTGACA", "TTGATA" };
-        const vector<string> Promoter10BoxesList = { "TATAAT", "TATAAA", "TATGAT", "TATATT" };
+        // [FAMILY OF THE -10 ELEMENT 2026-12] CHANGED: the real family of the -10 element in this bacterium is TANAAT, where the third letter
+        // may be ANY of the four, so all four members of that family are listed: TAAAAT, TACAAT, TAGAAT and TATAAT. The three which were here
+        // before and are NOT members of that family, TATAAA, TATGAT and TATATT, are kept as well, so that nothing which used to be recognized
+        // stops being recognized; remove them if only the family itself is wanted.
+        const vector<string> Promoter10BoxesList = { "TAAAAT", "TACAAT", "TAGAAT", "TATAAT", "TATAAA", "TATGAT", "TATATT" };
         const vector<string> StartCodonsList = { "ATG", "GTG", "TTG" };
 
         const SignedInt MaxDistanceBetween35and10Boxes = 50;
@@ -166,7 +170,11 @@ void FindPromotersAndStartCodons3(const string& GenomeStr, const bool SwitchLogs
     try
     {
         const vector<string> Promoter35BoxesList = { "TTGACA", "TTTACA", "CTGACA", "TTGATA" };
-        const vector<string> Promoter10BoxesList = { "TATAAT", "TATAAA", "TATGAT", "TATATT" };
+        // [FAMILY OF THE -10 ELEMENT 2026-12] CHANGED: the real family of the -10 element in this bacterium is TANAAT, where the third letter
+        // may be ANY of the four, so all four members of that family are listed: TAAAAT, TACAAT, TAGAAT and TATAAT. The three which were here
+        // before and are NOT members of that family, TATAAA, TATGAT and TATATT, are kept as well, so that nothing which used to be recognized
+        // stops being recognized; remove them if only the family itself is wanted.
+        const vector<string> Promoter10BoxesList = { "TAAAAT", "TACAAT", "TAGAAT", "TATAAT", "TATAAA", "TATGAT", "TATATT" };
         const vector<string> StartCodonsList = { "ATG", "GTG", "TTG" };
 
         const SignedInt MaxDistanceBetween35and10Boxes = 19;
@@ -211,7 +219,11 @@ void FindPromotersForGenesFromGeneStartPos(const std::string& GenomeStr, const b
             GenesStarts.emplace_back(Gene.second.NumId, Gene.second.StartPosInGenome);
 
         const vector<string> Promoter35BoxesList = { "TTGACA", "TTTACA", "CTGACA", "TTGATA" };
-        const vector<string> Promoter10BoxesList = { "TATAAT", "TATAAA", "TATGAT", "TATATT" };
+        // [FAMILY OF THE -10 ELEMENT 2026-12] CHANGED: the real family of the -10 element in this bacterium is TANAAT, where the third letter
+        // may be ANY of the four, so all four members of that family are listed: TAAAAT, TACAAT, TAGAAT and TATAAT. The three which were here
+        // before and are NOT members of that family, TATAAA, TATGAT and TATATT, are kept as well, so that nothing which used to be recognized
+        // stops being recognized; remove them if only the family itself is wanted.
+        const vector<string> Promoter10BoxesList = { "TAAAAT", "TACAAT", "TAGAAT", "TATAAT", "TATAAA", "TATGAT", "TATATT" };
 
         const UnsignedInt MinDistanceFrom10BoxToStartCodon = 10;
         const UnsignedInt MaxDistanceFrom10BoxToStartCodon = 50;

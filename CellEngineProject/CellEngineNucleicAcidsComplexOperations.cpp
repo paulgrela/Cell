@@ -332,12 +332,27 @@ bool CellEngineNucleicAcidsComplexOperations::PolymeraseRNATranscriptionStart(co
 
             DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("ParticleUniqueId = " << to_string(LocalParticlesIndexesChosenForReaction[0].first) << " Nucleotide = " << CellEngineUseful::GetLetterFromChainIdForDNAorRNA(ParticleObject.ChainId) << " Nucleotide Index = " << ParticleObject.GenomeIndex));)
 
-            ParticleObject.AddNewLinkToParticle(&GetParticleFromUniqueId(LocalThreadParticlesInProximityObject.RNANucleotidesFreeFoundInProximity[0]));
+            // [ORDER OF THE CHECKS 2026-12] CORRECTED. The nucleotide of DNA to dock to is found FIRST, and only when it has been found is
+            // anything changed. Before this correction the link to the new RNA was added straight away, the link to the DNA was added only
+            // when the position was found in the table of promoters, and the move below then read LinkedParticlesPointersList[1] WITHOUT
+            // CHECKING THAT IT EXISTS. With a full promoter, which is the normal case, the position is usually NOT in the table, so the
+            // list held one single element, the reading of the second one went past its end, and the polymerase was moved next to whatever
+            // that stray reading happened to point at. That is how a thread came to write outside its exclusive region: 73 such writes in a
+            // run with ONE single worker thread, so it was never a race between threads at all. The reaction also reported success while
+            // leaving the polymerase with one link instead of two, which is why no polymerase was ever really transcribing.
+            Particle* NucleotideOfDNAToDockTo = nullptr;
+
             if (FullPromoter == false)
-                ParticleObject.AddNewLinkToParticle(GoSomeNucleotides(&Particle::Next, ReactionObject.Reactants[1].SequenceStr.length(), *GetParticleFromUniqueId(NucleotidesIndexesChosenForReaction[0].first).Next));
+                NucleotideOfDNAToDockTo = GoSomeNucleotides(&Particle::Next, ReactionObject.Reactants[1].SequenceStr.length(), *GetParticleFromUniqueId(NucleotidesIndexesChosenForReaction[0].first).Next);
             else
             if (const auto PromoterIter = ParticlesKindsManagerObject.Promoters.find(GetParticleFromUniqueId(NucleotidesIndexesChosenForReaction[0].first).GenomeIndex); PromoterIter != ParticlesKindsManagerObject.Promoters.end())
-                ParticleObject.AddNewLinkToParticle(GoToGenomeIndex(&Particle::Next, PromoterIter->second.StartCodonPosition, 16384, *GetParticleFromUniqueId(NucleotidesIndexesChosenForReaction[0].first).Next));
+                NucleotideOfDNAToDockTo = GoToGenomeIndex(&Particle::Next, PromoterIter->second.StartCodonPosition, 16384, *GetParticleFromUniqueId(NucleotidesIndexesChosenForReaction[0].first).Next);
+
+            if (NucleotideOfDNAToDockTo == nullptr)
+                return false;
+
+            ParticleObject.AddNewLinkToParticle(&GetParticleFromUniqueId(LocalThreadParticlesInProximityObject.RNANucleotidesFreeFoundInProximity[0]));
+            ParticleObject.AddNewLinkToParticle(NucleotideOfDNAToDockTo);
 
             SelectMPIorThreadsForMoveParticleNearOtherParticleIfSpaceIsEmptyOrNearSpace(ParticleObject, *ParticleObject.LinkedParticlesPointersList[1], 2, 2, 1, *ParticleObject.LinkedParticlesPointersList[0], ParticleObject, 2, 1, 2);
 
@@ -363,6 +378,11 @@ void CellEngineNucleicAcidsComplexOperations::CheckEndingByHairpin(Particle& Par
 {
     try
     {
+        // [GUARD 2026-12] ADDED - the polymerase reads forward from the nucleotide of DNA it is attached to, which is its second link. A
+        // polymerase which has not started a transcription has no such link, and reading past the end of an empty list stops the program.
+        if (ParticleObject.LinkedParticlesPointersList.size() < 2 || ParticleObject.LinkedParticlesPointersList[1] == nullptr)
+            return;
+
         const string SequenceToCheckEnd = get<3>(GetNucleotidesSequence(&Particle::Next, pow(2, 5), *ParticleObject.LinkedParticlesPointersList[1], true, false, [](const Particle*){ return true; }));
         for (UnsignedInt Length = 5; Length <= SequenceToCheckEnd.length(); Length++)
             if (ParticlesKindsManagerObject.Terminators.contains(SequenceToCheckEnd.substr(0, Length)))
@@ -406,6 +426,12 @@ bool CellEngineNucleicAcidsComplexOperations::PolymeraseRNATranscriptionContinue
             #endif
 
             auto& ParticleObject = GetParticleFromUniqueId(ParticlesIndexesChosenForReaction[0].first);
+
+        // [GUARD 2026-12] ADDED - a polymerase can only CONTINUE a transcription which it has already STARTED. The start reaction gives it
+        // its two links, the first to the new RNA and the second to the nucleotide of DNA which is being read. Without them every access
+        // below reaches past the end of an empty list.
+        if (ParticleObject.LinkedParticlesPointersList.size() < 2 || ParticleObject.LinkedParticlesPointersList[0] == nullptr || ParticleObject.LinkedParticlesPointersList[1] == nullptr || ParticleObject.LinkedParticlesPointersList[1]->Next == nullptr)
+            return false;
 
             #ifdef SIMULATION_DETAILED_DEBUG_LOG_CHEMICAL_REACTION
             for (const auto &NucleotideFree : LocalThreadParticlesInProximityObject.RNANucleotidesFullFreeFoundInProximity)
@@ -501,6 +527,17 @@ bool CellEngineNucleicAcidsComplexOperations::RibosomeTranslationStartSpecialRea
                 LoggersManagerObject.Log(STREAM("ParticleUniqueId after sort = " << to_string(ParticleChosenForReactionObject.first) << " " << to_string(ParticleChosenForReactionObject.second) << " Particle Type = " << ParticlesKindsManagerObject.GetParticleKind(GetParticleFromUniqueId(ParticleChosenForReactionObject.first).ParticleKindId).IdStr));
             #endif
 
+            // [GUARD 2026-12] ADDED - the list of free nucleotides of RNA was read WITHOUT being checked, exactly as in the start of
+            // transcription, so a ribosome next to no free nucleotide read past the end of an empty list.
+            if (LocalThreadParticlesInProximityObject.RNANucleotidesFreeFoundInProximity.empty() == true || LocalParticlesIndexesChosenForReaction.size() < 2)
+                return false;
+
+            // NOT YET DONE, and deliberately left as it was: on the decision of the author the particle of the protein being built should be
+            // CREATED here out of the first amino acid, brought by a charged transfer RNA, instead of being looked for in the cytoplasm. That
+            // cannot be written inside this function as the code now stands, because this class descends from
+            // CellEngineChemicalReactionsInBasicSimulationSpace and has no way to write a voxel: writing a voxel belongs to the space itself,
+            // and it is done differently in the voxel space and in the space of full atoms. It needs ONE virtual method on the base class,
+            // which each space answers in its own way, and then the three lines here become straightforward.
             ParticleObject.AddNewLinkToParticle(&GetParticleFromUniqueId(LocalParticlesIndexesChosenForReaction[1].first));
             ParticleObject.AddNewLinkToParticle(&GetParticleFromUniqueId(LocalThreadParticlesInProximityObject.RNANucleotidesFreeFoundInProximity[0]));
 
@@ -529,11 +566,46 @@ bool CellEngineNucleicAcidsComplexOperations::RibosomeTranslationContinueSpecial
 
         auto& ParticleObject = GetParticleFromUniqueId(ParticlesIndexesChosenForReaction[0].first);
 
+        // [GUARD 2026-12] ADDED - a ribosome can only CONTINUE a translation which it has already STARTED. The start reaction is what gives
+        // it its two links: the first to the protein which is being built and the second to the RNA which is being read. Without that the
+        // two accesses below reach past the end of an empty list and the program stops with a segmentation fault, which is what happened as
+        // soon as these reactions were really executed for the first time. A pointer in the list can also be null, which is checked too.
+        if (ParticleObject.LinkedParticlesPointersList.size() < 2 || ParticleObject.LinkedParticlesPointersList[0] == nullptr || ParticleObject.LinkedParticlesPointersList[1] == nullptr)
+            return false;
+
+        // [STALE LINK 2026-12] ADDED - a link is a RAW POINTER to another particle, and a particle can be moved or removed while the pointer
+        // still holds its old address. Such a pointer is not null and cannot be told apart from a good one by looking at it, so reading
+        // through it stops the program, which is exactly what happened as soon as this reaction began to be matched. Every particle knows
+        // its own unique number, so the pointer is checked against the particle which that number really belongs to now: if they are not the
+        // same particle the link is stale and the reaction does not go on.
+        const auto PointerStillLeadsToTheSameParticle = [this](const Particle* const PointerToParticleOfLink)
+        {
+            try
+            {
+                return &GetParticleFromUniqueId(PointerToParticleOfLink->ParticleUniqueId) == PointerToParticleOfLink;
+            }
+            catch (...)
+            {
+                return false;
+            }
+        };
+
+        if (PointerStillLeadsToTheSameParticle(ParticleObject.LinkedParticlesPointersList[0]) == false || PointerStillLeadsToTheSameParticle(ParticleObject.LinkedParticlesPointersList[1]) == false)
+            return false;
+
         if (CellEngineConfigDataObject.RNAInOneParticle == false)
         {
         }
         else
         {
+            const std::string& SequenceOfRNABeingRead = ParticleObject.LinkedParticlesPointersList[1]->SequenceStr;
+            const std::size_t PositionOfCodonInSequence = RNAStartSequence.length() + ParticleObject.LinkedParticlesPointersList[1]->PositionInSequence;
+
+            // the RNA can be shorter than the position which has been reached, and then there is no next codon to read and the translation
+            // simply has nothing more to add
+            if (PositionOfCodonInSequence + 3 > SequenceOfRNABeingRead.length())
+                return false;
+
             auto Codon = ParticleObject.LinkedParticlesPointersList[1]->SequenceStr.substr(RNAStartSequence.length() + ParticleObject.LinkedParticlesPointersList[1]->PositionInSequence, 3);
 
             DEBUG_LOG_CHEMICAL_REACTION(LoggersManagerObject.Log(STREAM("Codon = " << Codon << " " << ParticleObject.LinkedParticlesPointersList[1]->PositionInSequence));)

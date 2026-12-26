@@ -29,6 +29,11 @@
 #define SIMULATION_DETAILED_DEBUG_LOG_CHECKING_CORRECTNESS_PARTICLES_POSITION_IN_SECTOR_
 
 
+// [VOXEL THREADS 2026-12] ADDED - when defined, a nucleotide of DNA keeps an atomic back pointer to the particle docked to it, which lets
+// a special reaction at a promoter run inside a parallel phase instead of being deferred to the serial phase. Comment it out to measure
+// the execution time without the back pointer.
+#define BACK_POINTER_FROM_DNA_TO_PARTICLE_DOCKED_TO_DNA
+
 #define SHORTER_CODE
 
 #endif

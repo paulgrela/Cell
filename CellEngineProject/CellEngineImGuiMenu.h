@@ -33,6 +33,8 @@
 
 #include "CellEngineChemicalReactionsManager.h"
 #include "CellEngineParticlesKindsManager.h"
+#include "CellEngineWholeCellGenerationPhasesManager.h"
+#include "CellEngineIllinoisDataCreator.h"
 #include "CellEngineConfigurationFileReaderWriter.h"
 
 #include "CellEngineWellStirredChemicalReactionsSimulation.h"
@@ -1144,6 +1146,14 @@ public:
                 int IDButton = 1;
                 float Nothing;
 
+                // [CHROMOSOME 2026-12] ADDED - the new generator of the chromosome. It builds the whole circular chromosome off the lattice
+                // first, as a self avoiding fractal globule of beads of 10 base pairs with a persistence length of tens of nanometres, and
+                // only then draws it into the voxel space. The four buttons below it are the old walk and they are left untouched.
+                ColorButton(AlignString("GENERATE CHROMOSOME - NUCLEOTIDES OR BEADS (NEW)", StringLength).c_str(), Nothing, 0, 0, 0, 3, IDButton, [](float& VariableToChange, const float Step, const float MinValue, const float MaxValue)
+                {
+                    CellEngineDataFileObjectPointer->CellEngineVoxelSimulationSpaceObjectPointer->GenerateChromosomeOfWholeCell(0, true, 777);
+                });
+
                 ColorButton(AlignString("GENERATE RANDOM DNA 1 RANDOM TURN", StringLength).c_str(), Nothing, 0, 0, 0, 3, IDButton, [](float& VariableToChange, const float Step, const float MinValue, const float MaxValue)
                 {
                     CellEngineDataFileObjectPointer->CellEngineVoxelSimulationSpaceObjectPointer->GenerateRandomDNAInWholeCell1or2RandomTurn(0, CellEngineConfigDataObject.SimulationSpaceSelectionStartXPos + 3, CellEngineConfigDataObject.SimulationSpaceSelectionStartYPos, CellEngineConfigDataObject.SimulationSpaceSelectionStartZPos, 1, 1, 1, 1, 1, 1, 1, 1, false);
@@ -1199,6 +1209,77 @@ public:
                     CellEngineDataFileObjectPointer->CellEngineVoxelSimulationSpaceObjectPointer->ClearVoxelSpaceAndParticles();
                 if (ImGui::Button(AlignString("CLEAR DNA PARTICLES", StringLength).c_str()) == true)
                     CellEngineDataFileObjectPointer->CellEngineVoxelSimulationSpaceObjectPointer->EraseAllDNAParticles();
+
+                // [PHASES 2026-12] ADDED - the two choices which decide what the generation does, above the buttons which use them
+                const char *TypeOfGenerationOfMembraneBilayerComboBoxItems[] = { "Membrane without lipid particles - cell not sealed", "Membrane as one leaflet of lipids", "Membrane as two leaflets of lipids - physically closest", "Membrane with the whole 5 nm shell filled - 13x too many lipids" };
+                static int TypeOfGenerationOfMembraneBilayerComboBoxItemsIndex = static_cast<int>(CellEngineConfigDataObject.TypeOfGenerationOfMembraneBilayer);
+                ImGui::Combo(" Type Of Generation Of Membrane Bilayer", &TypeOfGenerationOfMembraneBilayerComboBoxItemsIndex, TypeOfGenerationOfMembraneBilayerComboBoxItems, IM_ARRAYSIZE(TypeOfGenerationOfMembraneBilayerComboBoxItems));
+                CellEngineConfigDataObject.TypeOfGenerationOfMembraneBilayer = static_cast<CellEngineConfigData::TypesOfGenerationOfMembraneBilayer>(TypeOfGenerationOfMembraneBilayerComboBoxItemsIndex);
+
+                // [COMPLEXES 2026-12] ADDED - whether the 26 macromolecular complexes are formed in one step or through the 180 bimolecular
+                // associations and 154 intermediates of the assembly pathway. It chooses which FILE OF REACTIONS is read, so it takes effect
+                // when READ NEW CHEMICAL REACTIONS FROM FILES is pressed, and not at the next generation of particles. Measured: the file
+                // without complexes adds 4 kinds and 24 reactions, Ver1 adds 157 kinds and 50 reactions, Ver2 adds 311 kinds and 204.
+                const char *TypeOfGenerationOfComplexesOfProteinsComboBoxItems[] = { "Without complexes - Syn3A_updated.xml (308 species, 356 reactions)", "Complexes in one step from subunits - Syn3A_updated_Ver1.xml (461 species, 382 reactions)", "Complexes step by step with 154 intermediates - Syn3A_updated_Ver2.xml (615 species, 536 reactions)" };
+                static int TypeOfGenerationOfComplexesOfProteinsComboBoxItemsIndex = static_cast<int>(CellEngineConfigDataObject.TypeOfGenerationOfComplexesOfProteins);
+                ImGui::Combo(" Type Of Generation Of Complexes Of Proteins", &TypeOfGenerationOfComplexesOfProteinsComboBoxItemsIndex, TypeOfGenerationOfComplexesOfProteinsComboBoxItems, IM_ARRAYSIZE(TypeOfGenerationOfComplexesOfProteinsComboBoxItems));
+                CellEngineConfigDataObject.TypeOfGenerationOfComplexesOfProteins = static_cast<CellEngineConfigData::TypesOfGenerationOfComplexesOfProteins>(TypeOfGenerationOfComplexesOfProteinsComboBoxItemsIndex);
+
+                ImGui::TextUnformatted(AlignString("FILE READ BY \"READ NEW CHEMICAL REACTIONS FROM FILES\": " + CellEngineIllinoisDataCreator::GetNameOfFileOfReactionsForCurrentTypeOfSpace(), StringLength).c_str());
+
+                // [TRANSPORT 2026-12] ADDED - where a reaction that crosses the membrane may happen. Tested after the particles of the
+                // reaction have been chosen, so GetAllPossibleReactionsFromParticlesInProximity is untouched.
+                const char *TypeOfTransportThroughMembraneComboBoxItems[] = { "Transport anywhere on the boundary - as before", "Transport only where the particles are in the membrane", "Transport only through a complex that crosses the bilayer" };
+                static int TypeOfTransportThroughMembraneComboBoxItemsIndex = static_cast<int>(CellEngineConfigDataObject.TypeOfTransportThroughMembrane);
+                ImGui::Combo(" Type Of Transport Through Membrane", &TypeOfTransportThroughMembraneComboBoxItemsIndex, TypeOfTransportThroughMembraneComboBoxItems, IM_ARRAYSIZE(TypeOfTransportThroughMembraneComboBoxItems));
+                CellEngineConfigDataObject.TypeOfTransportThroughMembrane = static_cast<CellEngineConfigData::TypesOfTransportThroughMembrane>(TypeOfTransportThroughMembraneComboBoxItemsIndex);
+
+                // [SOURCE OF PROMOTERS 2026-12] ADDED - where the promoters and the terminators come from. The finder of sequences of the
+                // genome which the project already had ALWAYS runs, whatever is chosen here, so basic recognition never depends on this.
+                const char *TypeOfSourceOfPromotersAndTerminatorsComboBoxItems[] = { "Only the finder of sequences of the genome - as before", "Finder and the measured table of operons, every row verified against the genome", "Finder, table, and the predictor where the table has no measured -10", "Finder and table, the predictor only as a cross check that reports disagreement" };
+                static int TypeOfSourceOfPromotersAndTerminatorsComboBoxItemsIndex = static_cast<int>(CellEngineConfigDataObject.TypeOfSourceOfPromotersAndTerminators);
+                ImGui::Combo(" Type Of Source Of Promoters And Terminators", &TypeOfSourceOfPromotersAndTerminatorsComboBoxItemsIndex, TypeOfSourceOfPromotersAndTerminatorsComboBoxItems, IM_ARRAYSIZE(TypeOfSourceOfPromotersAndTerminatorsComboBoxItems));
+                CellEngineConfigDataObject.TypeOfSourceOfPromotersAndTerminators = static_cast<CellEngineConfigData::TypesOfSourceOfPromotersAndTerminators>(TypeOfSourceOfPromotersAndTerminatorsComboBoxItemsIndex);
+
+                const char *TypeOfClearingOfSpaceBeforeGenerationComboBoxItems[] = { "Clear everything before generating", "Keep the chromosome and clear the rest", "Clear nothing - add to what is there" };
+                static int TypeOfClearingOfSpaceBeforeGenerationComboBoxItemsIndex = static_cast<int>(CellEngineConfigDataObject.TypeOfClearingOfSpaceBeforeGeneration);
+                ImGui::Combo(" Type Of Clearing Of Space Before Generation", &TypeOfClearingOfSpaceBeforeGenerationComboBoxItemsIndex, TypeOfClearingOfSpaceBeforeGenerationComboBoxItems, IM_ARRAYSIZE(TypeOfClearingOfSpaceBeforeGenerationComboBoxItems));
+                CellEngineConfigDataObject.TypeOfClearingOfSpaceBeforeGeneration = static_cast<CellEngineConfigData::TypesOfClearingOfSpaceBeforeGeneration>(TypeOfClearingOfSpaceBeforeGenerationComboBoxItemsIndex);
+
+                ImGui::TextUnformatted(AlignString("NUMBER OF LIPID PARTICLES THE CHOSEN MEMBRANE WILL PLACE: " + to_string(CellEngineRealRandomParticlesInVoxelSpaceGenerator::GetExpectedNumberOfParticlesOfMembraneBilayer(CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension)), StringLength).c_str());
+
+                // [PHASES 2026-12] ADDED - the whole cell generated phase by phase, in the order which the chromosome needs: the large
+                // bodies first, then the chromosome around them, then everything which can be retried somewhere else. One phase per click
+                // keeps the window drawing, and every phase writes where it has got to, here and in the log.
+                if (ImGui::Button(AlignString("GENERATE WHOLE CELL - START FROM FIRST PHASE (NEW)", StringLength).c_str()) == true)
+                    WholeCellGenerationPhasesManagerObject.StartGenerationOfWholeCellFromFirstPhase();
+                if (ImGui::Button(AlignString("GENERATE WHOLE CELL - EXECUTE NEXT PHASE (NEW)", StringLength).c_str()) == true)
+                    WholeCellGenerationPhasesManagerObject.ExecuteNextPhaseOfGenerationOfWholeCell();
+                if (ImGui::Button(AlignString("GENERATE WHOLE CELL - ALL PHASES AT ONCE (NEW)", StringLength).c_str()) == true)
+                    WholeCellGenerationPhasesManagerObject.ExecuteAllPhasesOfGenerationOfWholeCell();
+
+                ImGui::TextUnformatted(AlignString(WholeCellGenerationPhasesManagerObject.GetTextOfProgressOfGeneration(), StringLength).c_str());
+
+                if (WholeCellGenerationPhasesManagerObject.AreAllPhasesExecuted() == false)
+                    ImGui::TextUnformatted(AlignString("NEXT PHASE: " + CellEngineWholeCellGenerationPhasesManager::GetNameOfPhase(WholeCellGenerationPhasesManagerObject.GetIndexOfNextPhaseToExecute()), StringLength).c_str());
+
+                for (const auto& ResultOfPhase : WholeCellGenerationPhasesManagerObject.GetResultsOfPhases())
+                {
+                    ImGui::TextUnformatted(AlignString("  " + ResultOfPhase.NameOfPhase + " - added " + to_string(ResultOfPhase.NumberOfParticlesAddedInPhase) + " particles in " + to_string(ResultOfPhase.TimeOfPhaseInSeconds) + " s", StringLength).c_str());
+
+                    // [PER TYPE 2026-12] ADDED - which kinds of particle the phase placed, one line each, so the menu says what was generated
+                    for (const auto& [NameOfTypeOfParticle, NumberOfParticlesOfType] : ResultOfPhase.NumbersOfParticlesAddedPerType)
+                        ImGui::TextUnformatted(AlignString("        " + NameOfTypeOfParticle + " = " + to_string(NumberOfParticlesOfType), StringLength).c_str());
+                }
+
+                if (ImGui::Button(AlignString("GENERATE MEMBRANE BILAYER (NEW)", StringLength).c_str()) == true)
+                    CellEngineDataFileObjectPointer->CellEngineVoxelSimulationSpaceObjectPointer->GenerateMembraneBilayerOfWholeCell();
+                if (ImGui::Button(AlignString("GENERATE MEMBRANE PROTEINS IN PERIPHERAL LAYER (NEW)", StringLength).c_str()) == true)
+                    CellEngineDataFileObjectPointer->CellEngineVoxelSimulationSpaceObjectPointer->GenerateMembraneProteinsInPeripheralLayer();
+                if (ImGui::Button(AlignString("GENERATE EXTRACELLULAR PARTICLES OUTSIDE MEMBRANE (NEW)", StringLength).c_str()) == true)
+                    CellEngineDataFileObjectPointer->CellEngineVoxelSimulationSpaceObjectPointer->GenerateExtracellularParticlesOutsideMembrane();
+                if (ImGui::Button(AlignString("CLEAR ALL PARTICLES AND KEEP THE CHROMOSOME (NEW)", StringLength).c_str()) == true)
+                    CellEngineDataFileObjectPointer->CellEngineVoxelSimulationSpaceObjectPointer->ClearAllParticlesExceptNucleicAcids();
 
                 if (ImGui::Button(AlignString("GENERATE ALL RANDOM PARTICLES", StringLength).c_str()) == true)
                     CellEngineDataFileObjectPointer->CellEngineVoxelSimulationSpaceObjectPointer->GenerateAllRealRandomParticles();

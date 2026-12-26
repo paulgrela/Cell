@@ -10,6 +10,10 @@ class CellEngineGenomeNucleicAcidsParticlesInSpaceGenerator : virtual public Cel
 {
 protected:
     std::vector<std::string> GenomesLines;
+public:
+    // [ADDED 2026-12] read only access to the sequence, so the generation of the whole cell can verify the table of operons against it
+    [[nodiscard]] const std::string& GetGenomeLine(const std::size_t IndexOfLine) const { static const std::string EmptyLine; return IndexOfLine < GenomesLines.size() ? GenomesLines[IndexOfLine] : EmptyLine; }
+protected:
     std::vector<std::vector<UniqueIdUInt64Type>> Genomes;
 protected:
     void GenerateOneStrand(UniqueIdUInt32Type ParticleKindId, std::string_view Sequence, UnsignedInt StartPosX, UnsignedInt StartPosY, UnsignedInt StartPosZ, UnsignedInt ParticleSizeX, UnsignedInt ParticleSizeY, UnsignedInt ParticleSizeZ, UnsignedInt ParticleStepX, UnsignedInt ParticleStepY, UnsignedInt ParticleStepZ);

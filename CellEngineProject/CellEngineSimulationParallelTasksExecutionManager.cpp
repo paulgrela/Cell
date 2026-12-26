@@ -14,6 +14,7 @@
 #include "CellEngineImGuiMenu.h"
 #include "CellEngineSimulationSpace.h"
 #include "CellEngineParticlesKindsManager.h"
+#include "CellEngineParticlesPhysicalSizesInVoxelSpace.h"
 #include "CellEngineThreadPinningToRealCPUCore.h"
 #include "CellEngineVoxelSimulationSpace.h"        // [VOXEL THREADS 2026-12] NEW: objects of worker threads are CellEngineVoxelSimulationSpace objects
 #include "CellEngineChemicalReactionsManager.h"    // [VOXEL THREADS 2026-12] NEW: levels required by chemical reactions
@@ -2722,7 +2723,7 @@ static inline bool IsParticleNucleicAcidOrLinkedForVoxelSpaceBlocks(const Partic
 // [VOXEL THREADS 2026-12] NEW: level required by a particle - by its size, and as a candidate for a reaction also by its links (option NucleicAcidsAndLinkedParticlesReactionsInSerialPhase)
 std::uint8_t CellEngineSimulationParallelTasksExecutionManager::GetRequiredLevelOfParticleInVoxelSpaceBlocks(const Particle& ParticleObject, const bool ParticleIsCandidateForReaction) const
 {
-    if (ParticleIsCandidateForReaction == true && VoxelSpaceBlocksOptions.NucleicAcidsAndLinkedParticlesReactionsInSerialPhase == true && IsParticleNucleicAcidOrLinkedForVoxelSpaceBlocks(ParticleObject) == true)
+    if (ParticleIsCandidateForReaction == true && VoxelSpaceBlocksOptions.NucleicAcidsAndLinkedParticlesReactionsInSerialPhase == true && (IsParticleNucleicAcidOrLinkedForVoxelSpaceBlocks(ParticleObject) == true || (ParticleObject.ParticleKindId < KindsWhoseReactionsWalkChains.size() && KindsWhoseReactionsWalkChains[ParticleObject.ParticleKindId] != 0)))
         return VoxelSpaceBlocksLevelOfSerialPhase;
 
     UnsignedInt ExtentX, ExtentY, ExtentZ;
@@ -2739,14 +2740,150 @@ std::uint64_t CellEngineSimulationParallelTasksExecutionManager::GetSeedForSecto
 }
 
 // [VOXEL THREADS 2026-12] NEW: random diffusion vector of a particle in the current step - each of 27 vectors from {-1, 0, 1}^3 with the same probability
-std::tuple<SignedInt, SignedInt, SignedInt> CellEngineSimulationParallelTasksExecutionManager::GetDiffusionVectorOfParticleInVoxelSpaceBlocks(const UniqueIdUInt64Type ParticleUniqueId) const
+std::tuple<SignedInt, SignedInt, SignedInt> CellEngineSimulationParallelTasksExecutionManager::GetDiffusionVectorOfParticleInVoxelSpaceBlocks(const UniqueIdUInt64Type ParticleUniqueId, const UniqueIdUInt32Type ParticleKindId) const
 {
     const auto& State = *VoxelSpaceBlocksState;
 
     // counter based random number: the same vector for the same (seed, step, particle) whichever thread moves the particle and whenever it does it
+    // [DIFFUSION 2026-12] NEW: the step of time belongs to the FASTEST particle of the cell, so every other particle has to stand still in
+    // some of the steps. A particle of radius r has the diffusion coefficient kT / (6 pi eta r), so it is slower than the fastest particle
+    // by exactly the ratio of the radii, and it hops in that fraction of the steps. DNA and ribosomes get a probability of zero, which is
+    // the assumption the user asked for: both strands of the chromosome do not move at all, and a ribosome at work does not either.
+    // The draw uses the same counter based hash as the direction, with another constant, so it is still the same for the same
+    // (seed, step, particle) whichever thread moves the particle, and the results stay bit identical between any number of threads.
+    if (HopThresholdsOfParticlesKinds.empty() == false)
+    {
+        const std::uint32_t HopThreshold = GetHopThresholdOfParticleKind(ParticleKindId);
+
+        if (HopThreshold == 0)
+            return { 0, 0, 0 };
+
+        if (HopThreshold != std::numeric_limits<std::uint32_t>::max() && static_cast<std::uint32_t>(HashForVoxelSpaceBlocks(State.Seed, State.GlobalStepCounter, ParticleUniqueId, 0x40B1102DULL)) >= HopThreshold)
+            return { 0, 0, 0 };
+    }
+
     const std::uint64_t Direction = HashForVoxelSpaceBlocks(State.Seed, State.GlobalStepCounter, ParticleUniqueId, 0xD1FF0510ULL) % 27;
 
     return { static_cast<SignedInt>(Direction % 3) - 1, static_cast<SignedInt>((Direction / 3) % 3) - 1, static_cast<SignedInt>(Direction / 9) - 1 };
+}
+
+// [DIFFUSION 2026-12] NEW
+std::uint32_t CellEngineSimulationParallelTasksExecutionManager::GetHopThresholdOfParticleKind(const UniqueIdUInt32Type ParticleKindId) const
+{
+    return ParticleKindId < HopThresholdsOfParticlesKinds.size() ? HopThresholdsOfParticlesKinds[ParticleKindId] : std::numeric_limits<std::uint32_t>::max();
+}
+
+// [DIFFUSION 2026-12] NEW: filled once, before the first execution, from the radius which every kind of particle has
+// [REACTIONS WHICH WALK A CHAIN 2026-12] NEW: A particle was sent to the serial phase only when IT was a nucleic acid or was linked. That
+// rule misses the case which matters most. A polymerase which has not yet docked carries no link at all and is not a nucleic acid, so it
+// looked like an ordinary protein and reacted in the parallel phase - but the reaction it takes part in READS AND WRITES ALONG THE CHAIN OF
+// DNA, by following Next and Prev, and that chain runs wherever it likes, including into the region which belongs to another thread. That is
+// how a thread came to write outside its exclusive region as soon as the four reactions of transcription and of translation were registered.
+//
+// The decision therefore has to be made from THE REACTIONS A KIND CAN TAKE PART IN, not only from the particle in front of us. A kind is
+// marked here if any of its reactions names the identifier of DNA or of RNA among its ingredients or its products, or if the reaction has a
+// special function, because a special function is free to walk the chain in any direction. The whole list of kinds is examined ONCE, before
+// the simulation starts, and the answer is kept in a flat table indexed by the identifier of the kind, so the hot path costs one reading of
+// one byte and no search at all.
+void CellEngineSimulationParallelTasksExecutionManager::PrepareKindsWhoseReactionsWalkChainsForVoxelSpaceBlocks()
+{
+    try
+    {
+        KindsWhoseReactionsWalkChains.clear();
+
+        UniqueIdUInt32Type HighestParticleKindId = 0;
+
+        for (const auto& ParticleKindObject : ParticlesKindsManagerObject.ParticlesKinds)
+            HighestParticleKindId = std::max<UniqueIdUInt32Type>(HighestParticleKindId, ParticleKindObject.second.ParticleKindId);
+
+        KindsWhoseReactionsWalkChains.assign(HighestParticleKindId + 1, static_cast<std::uint8_t>(0));
+
+        const auto ReactionTouchesNucleicAcidOrWalksChain = [](const ChemicalReaction& ReactionObject)
+        {
+            if (ReactionObject.SpecialReactionFunction != nullptr)
+                return true;
+
+            const auto IngredientOrProductIsNucleicAcid = [](const ParticleKindForChemicalReaction& ParticleKindForReactionObject)
+            {
+                return CellEngineUseful::IsDNAorRNA(ParticleKindForReactionObject.ParticleKindId) == true || ParticleKindForReactionObject.SequenceStr.empty() == false;
+            };
+
+            return std::ranges::any_of(ReactionObject.Reactants, IngredientOrProductIsNucleicAcid) == true || std::ranges::any_of(ReactionObject.Products, IngredientOrProductIsNucleicAcid) == true;
+        };
+
+        UnsignedInt NumberOfKindsMarked = 0;
+
+        for (const auto& ParticleKindObject : ParticlesKindsManagerObject.ParticlesKinds | std::views::values)
+        {
+            if (ParticleKindObject.ParticleKindId >= KindsWhoseReactionsWalkChains.size())
+                continue;
+
+            for (const UnsignedInt IdOfAssociatedReaction : ParticleKindObject.AssociatedChemicalReactions)
+                if (ChemicalReactionsManagerObject.ChemicalReactionsPosFromId.contains(IdOfAssociatedReaction) == true && ReactionTouchesNucleicAcidOrWalksChain(ChemicalReactionsManagerObject.ChemicalReactions[ChemicalReactionsManagerObject.ChemicalReactionsPosFromId[IdOfAssociatedReaction]]) == true)
+                {
+                    KindsWhoseReactionsWalkChains[ParticleKindObject.ParticleKindId] = 1;
+                    NumberOfKindsMarked++;
+
+                    break;
+                }
+        }
+
+        LoggersManagerObject.Log(STREAM("KINDS WHOSE REACTIONS WALK A CHAIN OF NUCLEIC ACID PREPARED: kinds marked for the serial phase = " << NumberOfKindsMarked << " of " << ParticlesKindsManagerObject.ParticlesKinds.size()));
+    }
+    CATCH("preparing kinds whose reactions walk chains for voxel space blocks")
+}
+
+void CellEngineSimulationParallelTasksExecutionManager::PrepareHopProbabilitiesOfParticlesKindsForVoxelSpaceBlocks()
+{
+    try
+    {
+        HopThresholdsOfParticlesKinds.clear();
+
+        if (CellEngineConfigDataObject.UseHopProbabilitiesOfParticlesKindsInVoxelSpace == false)
+            return;
+
+        UniqueIdUInt32Type HighestParticleKindId = 0;
+
+        for (const auto& ParticleKindObject : ParticlesKindsManagerObject.ParticlesKinds)
+            HighestParticleKindId = std::max<UniqueIdUInt32Type>(HighestParticleKindId, ParticleKindObject.second.ParticleKindId);
+
+        HopThresholdsOfParticlesKinds.assign(HighestParticleKindId + 1, std::numeric_limits<std::uint32_t>::max());
+
+        // the smallest radius in the cell belongs to a metabolite and that particle hops at every step
+        const double SmallestRadiusInNanometres = CellEngineParticlesPhysicalSizesInVoxelSpace::RadiusOfMetaboliteInNm;
+
+        UnsignedInt NumberOfKindsWhichNeverHop = 0;
+        UnsignedInt NumberOfKindsWhichHopSometimes = 0;
+
+        for (const auto& ParticleKindObject : ParticlesKindsManagerObject.ParticlesKinds)
+        {
+            ParticlesTypes ParticleTypeOfKind = ParticlesTypes::Other;
+
+            if (ParticleKindObject.second.ParticleKindSpecialDataSector.empty() == false)
+                ParticleTypeOfKind = ParticleKindObject.second.ParticleKindSpecialDataSector[0].ParticleType;
+
+            if (ParticleTypeOfKind == ParticlesTypes::DNANucleotide || ParticleTypeOfKind == ParticlesTypes::Ribosome)
+            {
+                HopThresholdsOfParticlesKinds[ParticleKindObject.second.ParticleKindId] = 0;
+                NumberOfKindsWhichNeverHop++;
+
+                continue;
+            }
+
+            const double RadiusOfKindInNanometres = CellEngineParticlesPhysicalSizesInVoxelSpace::GetRadiusInNanometresOfParticleOfType(ParticleTypeOfKind, 0);
+
+            if (RadiusOfKindInNanometres <= SmallestRadiusInNanometres)
+                continue;
+
+            const double ProbabilityOfHop = SmallestRadiusInNanometres / RadiusOfKindInNanometres;
+
+            HopThresholdsOfParticlesKinds[ParticleKindObject.second.ParticleKindId] = static_cast<std::uint32_t>(ProbabilityOfHop * static_cast<double>(std::numeric_limits<std::uint32_t>::max()));
+            NumberOfKindsWhichHopSometimes++;
+        }
+
+        LoggersManagerObject.Log(STREAM("HOP PROBABILITIES OF PARTICLES KINDS PREPARED: kinds which never hop = " << NumberOfKindsWhichNeverHop << " kinds which hop only in some steps = " << NumberOfKindsWhichHopSometimes << " kinds which hop in every step = " << (ParticlesKindsManagerObject.ParticlesKinds.size() - NumberOfKindsWhichNeverHop - NumberOfKindsWhichHopSometimes)));
+    }
+    CATCH("preparing hop probabilities of particles kinds for voxel space blocks")
 }
 
 // [VOXEL THREADS 2026-12] NEW: saves the reaction of a sector for the super blocks phases (RequiredLevel 2) or for the serial phase (3);
@@ -3014,7 +3151,7 @@ void CellEngineSimulationParallelTasksExecutionManager::MoveLinkedGroupOfParticl
         if (ParticleOfGroup->ParticleUniqueId < ParticleUniqueId)
             return;
 
-    const auto [VectorX, VectorY, VectorZ] = GetDiffusionVectorOfParticleInVoxelSpaceBlocks(ParticleUniqueId);
+    const auto [VectorX, VectorY, VectorZ] = GetDiffusionVectorOfParticleInVoxelSpaceBlocks(ParticleUniqueId, ParticleObject.ParticleKindId);
     if (VectorX == 0 && VectorY == 0 && VectorZ == 0)
         return;
 
@@ -3033,7 +3170,7 @@ void CellEngineSimulationParallelTasksExecutionManager::MoveParticleInDiffusionI
         return;
     }
 
-    const auto [VectorX, VectorY, VectorZ] = GetDiffusionVectorOfParticleInVoxelSpaceBlocks(ParticleUniqueId);
+    const auto [VectorX, VectorY, VectorZ] = GetDiffusionVectorOfParticleInVoxelSpaceBlocks(ParticleUniqueId, ParticleObject.ParticleKindId);
     if (VectorX == 0 && VectorY == 0 && VectorZ == 0)
         return;
 
@@ -4364,6 +4501,8 @@ void CellEngineSimulationParallelTasksExecutionManager::GenerateNStepsOfSimulati
         SendParticlesFromMainContainerToVoxelSpaceBlocksAndMeasureTime();
 
         PrepareRequiredLevelsOfChemicalReactionsForVoxelSpaceBlocks();
+        PrepareHopProbabilitiesOfParticlesKindsForVoxelSpaceBlocks();
+        PrepareKindsWhoseReactionsWalkChainsForVoxelSpaceBlocks();
         State.ExecutionStatistics.BlocksInSuperBlockInEachDimension = State.BlocksInSuperBlockInEachDimension;
         State.ExecutionStatistics.NumberOfParticlesBeforeExecution = CountParticlesInVoxelSpaceBlocks();
 
