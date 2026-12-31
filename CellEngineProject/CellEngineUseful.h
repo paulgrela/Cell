@@ -2,6 +2,9 @@
 #ifndef CELL_ENGINE_USEFUL_H
 #define CELL_ENGINE_USEFUL_H
 
+#include <cmath>
+#include <numbers>
+
 #include "CellEngineTypes.h"
 #include "CellEngineMacros.h"
 #include "CellEngineConstants.h"
@@ -392,6 +395,85 @@ namespace CellEngineUseful
     inline vmath::vec3 GetVMathVec3FromVector3ForColor(vector3_16 Color)
     {
         return { static_cast<float>(Color.X) / 100.00f, static_cast<float>(Color.Y) / 100.00f, static_cast<float>(Color.Z) / 100.00f };
+    }
+
+    // [TRANSLATION BEGINS AS IT DOES IN NATURE 2026-12] ADDED - WHERE, IF ANYWHERE, A RIBOSOME MAY BEGIN TO READ AN RNA.
+    //
+    // The whole of the reason for these three functions is written beside the settings in CellEngineConfigData.h. In short: the single test
+    // which asked whether the letters begin with an invented marker is replaced by the two ways a real bacterium of this kind begins, and the
+    // reading then starts at the FIRST CODON OF THE PROTEIN which these functions find, and not at a fixed place eight letters along.
+
+    // the three letters standing at this place - are they the first codon of a protein?
+    // [THE RADIUS OF A PARTICLE 2026-12] Gives how many voxels wide the half of a particle is, worked out from how many voxels the particle fills,
+// by treating the particle as a ball: a ball of radius R fills about 4/3 * pi * R * R * R voxels, so R is the cube root of 3V / 4pi. It is kept
+// here, in one single place, because more than one part of the program needs exactly the same number and they must never disagree.
+inline UnsignedInt GetRadiusInVoxelsOfParticleFromNumberOfItsVoxels(const std::size_t NumberOfVoxelsOfParticle)
+{
+    if (NumberOfVoxelsOfParticle <= 1)
+        return 1;
+
+    return std::max<UnsignedInt>(1, static_cast<UnsignedInt>(std::lround(std::cbrt(3.0 * static_cast<double>(NumberOfVoxelsOfParticle) / (4.0 * std::numbers::pi)))));
+}
+
+inline bool AreTheseLettersAStartCodonOfTranslation(const std::string& SequenceOfRNA, const UnsignedInt PositionOfTheThreeLetters)
+    {
+        if (PositionOfTheThreeLetters + 3 > SequenceOfRNA.length())
+            return false;
+
+        const std::string ThreeLetters = SequenceOfRNA.substr(PositionOfTheThreeLetters, 3);
+
+        return ThreeLetters == "AUG" || ThreeLetters == "GUG" || ThreeLetters == "UUG" || ThreeLetters == "ATG" || ThreeLetters == "GTG" || ThreeLetters == "TTG";
+    }
+
+    // the letters standing at this place - are they the stretch which the ribosome holds on to? Not every letter has to fit, because in a
+    // genome as poor in guanine as this one the stretch is usually shorter than the full six letters, so it is enough that as many of them
+    // fit as the setting asks for.
+    inline bool DoTheseLettersFitTheSequenceOfShineDalgarno(const std::string& SequenceOfRNA, const UnsignedInt PositionOfTheStretch, const std::string& SequenceOfShineDalgarno, const UnsignedInt SmallestNumberOfLettersWhichMustFit)
+    {
+        if (PositionOfTheStretch + SequenceOfShineDalgarno.length() > SequenceOfRNA.length())
+            return false;
+
+        UnsignedInt NumberOfLettersWhichFit = 0;
+
+        for (UnsignedInt IndexOfLetter = 0; IndexOfLetter < SequenceOfShineDalgarno.length(); IndexOfLetter++)
+            if (SequenceOfRNA[PositionOfTheStretch + IndexOfLetter] == SequenceOfShineDalgarno[IndexOfLetter])
+                NumberOfLettersWhichFit++;
+
+        return NumberOfLettersWhichFit >= SmallestNumberOfLettersWhichMustFit;
+    }
+
+    // Finds the place where the ribosome would begin to read, and says whether there is one at all.
+    //
+    // WAY TWO is tried first, because it costs three letters: if the RNA itself begins with the first codon of a protein, that is where reading
+    // begins and nothing more need be looked at. WAY ONE is tried afterwards: every place from the beginning of the RNA onwards is tested for
+    // the stretch which the ribosome holds on to, and where one fits, the first codon of a protein is looked for at the allowed distances behind
+    // it. The search stops after the number of letters the setting allows, because the beginning of a protein always stands near the beginning
+    // of its messenger, and a search without an end would be paid for in every sector of every step.
+    inline bool FindWhereTranslationMayBeginInRNA(const std::string& SequenceOfRNA, const std::string& SequenceOfShineDalgarno, const UnsignedInt SmallestNumberOfLettersWhichMustFit, const UnsignedInt SmallestDistanceToStartCodon, const UnsignedInt GreatestDistanceToStartCodon, const UnsignedInt GreatestNumberOfLettersToSearch, UnsignedInt& PositionWhereTranslationBegins)
+    {
+        if (SequenceOfRNA.length() < 3)
+            return false;
+
+        if (AreTheseLettersAStartCodonOfTranslation(SequenceOfRNA, 0) == true)
+        {
+            PositionWhereTranslationBegins = 0;
+
+            return true;
+        }
+
+        const UnsignedInt LastPlaceToLookAt = std::min<UnsignedInt>(GreatestNumberOfLettersToSearch, SequenceOfRNA.length());
+
+        for (UnsignedInt PositionOfTheStretch = 0; PositionOfTheStretch + SequenceOfShineDalgarno.length() <= LastPlaceToLookAt; PositionOfTheStretch++)
+            if (DoTheseLettersFitTheSequenceOfShineDalgarno(SequenceOfRNA, PositionOfTheStretch, SequenceOfShineDalgarno, SmallestNumberOfLettersWhichMustFit) == true)
+                for (UnsignedInt DistanceToTry = SmallestDistanceToStartCodon; DistanceToTry <= GreatestDistanceToStartCodon; DistanceToTry++)
+                    if (AreTheseLettersAStartCodonOfTranslation(SequenceOfRNA, PositionOfTheStretch + SequenceOfShineDalgarno.length() + DistanceToTry) == true)
+                    {
+                        PositionWhereTranslationBegins = PositionOfTheStretch + SequenceOfShineDalgarno.length() + DistanceToTry;
+
+                        return true;
+                    }
+
+        return false;
     }
 
     class AtomDescriptionTexts

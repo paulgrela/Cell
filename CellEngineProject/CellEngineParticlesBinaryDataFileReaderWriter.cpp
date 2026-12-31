@@ -288,9 +288,18 @@ void CellEngineParticlesBinaryDataFileReaderWriter::PrepareParticlesAfterReading
                 ParticleObject.second.Next = ParticleObject.second.NextTemporary != 0 ? &GetParticleFromUniqueIdData(ParticleObject.second.NextTemporary) : nullptr;
                 ParticleObject.second.PairedNucleotidePtr = ParticleObject.second.PairedNucleotideTemporary != 0 ? &GetParticleFromUniqueIdData(ParticleObject.second.PairedNucleotideTemporary) : nullptr;
 
-                ParticleObject.second.LinkedParticlesPointersList.clear();
+                // [LINKS BY UNIQUE NUMBER 2026-12] CHANGED - the links read back from the file are written into BOTH lists: the addresses and
+                // the unique numbers. The numbers are exactly what the file holds, so nothing has to be worked out here. Without this a cell
+                // read back from a file would carry links in the list of addresses and NOTHING in the list of unique numbers, and everything
+                // which now reads a link by its number - the test of the ingredients of a reaction among them - would find no link at all.
+                ParticleObject.second.ClearAllLinksToParticles();
+
                 for (const auto& LinkedParticlesPointerObjectTemporary : ParticleObject.second.LinkedParticlesPointersListTemporary)
+                {
                     ParticleObject.second.LinkedParticlesPointersList.emplace_back(&GetParticleFromUniqueIdData(LinkedParticlesPointerObjectTemporary));
+                    ParticleObject.second.LinkedParticlesUniqueIdsList.emplace_back(LinkedParticlesPointerObjectTemporary);
+                    ParticleObject.second.LinkedParticlesKindsList.emplace_back(GetParticleFromUniqueIdData(LinkedParticlesPointerObjectTemporary).ParticleKindId);
+                }
             }
 
         LoggersManagerObject.Log(STREAM("END OF PREPARING PARTICLES"));
@@ -742,11 +751,25 @@ void CellEngineParticlesBinaryDataFileReaderWriter::FindNucleotidesIdentifiers()
 {
     try
     {
-        CellEngineConfigDataObject.ATP_ID = ParticlesKindsManagerObject.GetParticleKindFromStrId("M_atp_c")->ParticleKindId;
-        CellEngineConfigDataObject.CTP_ID = ParticlesKindsManagerObject.GetParticleKindFromStrId("M_ctp_c")->ParticleKindId;
-        CellEngineConfigDataObject.GTP_ID = ParticlesKindsManagerObject.GetParticleKindFromStrId("M_gtp_c")->ParticleKindId;
-        CellEngineConfigDataObject.TTP_ID = ParticlesKindsManagerObject.GetParticleKindFromStrId("M_ttp_c")->ParticleKindId;
-        CellEngineConfigDataObject.UTP_ID = ParticlesKindsManagerObject.GetParticleKindFromStrId("M_utp_c")->ParticleKindId;
+        // [G2 2026-12] CORRECTED, with your permission - each of these five lookups read ->ParticleKindId straight from the answer WITHOUT asking
+        // whether a kind of that name is registered at all. When it is not, nothing is read from nothing, which is the kind of fault that stops a
+        // program for no visible reason. The run showed the symptom plainly: it printed thymidine with guanosine's number, because the reading of
+        // M_ttp_c went wrong - that kind is not in the data of this cell.
+        //
+        // The number is now written only when the kind really exists, and what is missing is said out loud instead of being passed over.
+        const auto SetTheNumberOfOneBuildingBlock = [](const char* const NameOfKind, UniqueIdUInt32Type& NumberToSet)
+        {
+            if (const auto ParticleKindOfBuildingBlock = ParticlesKindsManagerObject.GetParticleKindFromStrId(NameOfKind); ParticleKindOfBuildingBlock.has_value() == true)
+                NumberToSet = ParticleKindOfBuildingBlock.value().ParticleKindId;
+            else
+                LoggersManagerObject.Log(STREAM("THE BUILDING BLOCK " << NameOfKind << " IS NOT REGISTERED IN THIS CELL, so its number was left as it was"));
+        };
+
+        SetTheNumberOfOneBuildingBlock("M_atp_c", CellEngineConfigDataObject.ATP_ID);
+        SetTheNumberOfOneBuildingBlock("M_ctp_c", CellEngineConfigDataObject.CTP_ID);
+        SetTheNumberOfOneBuildingBlock("M_gtp_c", CellEngineConfigDataObject.GTP_ID);
+        SetTheNumberOfOneBuildingBlock("M_ttp_c", CellEngineConfigDataObject.TTP_ID);
+        SetTheNumberOfOneBuildingBlock("M_utp_c", CellEngineConfigDataObject.UTP_ID);
     }
     CATCH("finding nucleotides identifiers")
 }

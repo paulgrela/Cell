@@ -154,7 +154,7 @@ tuple<IndexesChosenForReactionType, bool> CellEngineSimulationSpace::ChooseParti
 
             vector<ParticleKindForChemicalReaction>::const_iterator ReactantIterator;
             if (CellEngineUseful::IsDNAorRNA(ParticleObjectTestedForReaction.ParticleKindId) == false)
-                ReactantIterator = ranges::find_if(ReactionObject.Reactants, [&ParticleObjectTestedForReaction](const ParticleKindForChemicalReaction& ParticleKindForReactionObjectParam){ return ParticleKindForReactionObjectParam.ParticleKindId == ParticleObjectTestedForReaction.ParticleKindId && CompareFitnessOfParticle(ParticleKindForReactionObjectParam, ParticleObjectTestedForReaction) == true; });
+                ReactantIterator = ranges::find_if(ReactionObject.Reactants, [this, &ParticleObjectTestedForReaction](const ParticleKindForChemicalReaction& ParticleKindForReactionObjectParam){ return ParticleKindForReactionObjectParam.ParticleKindId == ParticleObjectTestedForReaction.ParticleKindId && CompareFitnessOfParticle(ParticleKindForReactionObjectParam, ParticleObjectTestedForReaction) == true; });
             else
                 for (ReactantIterator = ReactionObject.Reactants.cbegin(); ReactantIterator != ReactionObject.Reactants.cend(); ++ReactantIterator)
                 {
@@ -451,9 +451,30 @@ bool CellEngineSimulationSpace::MakeChemicalReaction(ChemicalReaction& ReactionO
     return true;
 };
 
+// [READING A MAP MUST NOT WRITE INTO IT 2026-12] CORRECTED - the number of particles of a kind found in the proximity is now READ with find
+// and not with the square brackets.
+//
+// What was wrong. The square brackets of a map do not only read: when the key is not there they INSERT it, with the value zero. This function
+// is called from GetAllPossibleReactionsFromParticlesInProximity INSIDE a loop which walks the keys of that very same map. So asking about a
+// kind which was not in the proximity ADDED a key to the map which was being walked, and adding to a map while walking it makes the place the
+// walk has reached meaningless - the program then reads whatever happens to lie there, which is why it stopped with a segmentation fault.
+//
+// It was not seen before only because the reactions whose ingredients name kinds that are usually NOT nearby - guanosine triphosphate, the RNA,
+// the protein being built - were never associated with any kind of particle, so this function was never asked about such a kind at all. As soon
+// as the reactions of transcription and of translation were really associated, it was asked about them in every step.
+//
+// The answer is exactly the same as before, because the square brackets gave zero for a key which was not there and find now gives zero too.
+// The behaviour of GetAllPossibleReactionsFromParticlesInProximity is therefore unchanged; only the writing into the map is gone.
 bool CellEngineSimulationSpace::IsChemicalReactionPossible(const ChemicalReaction& ReactionObject)
 {
-    return ranges::all_of(ReactionObject.Reactants, [this](const ParticleKindForChemicalReaction& ReactionReactant){ return ReactionReactant.Counter <= LocalThreadParticlesInProximityObject.ParticlesKindsFoundInProximity[ReactionReactant.ParticleKindId]; });
+    return ranges::all_of(ReactionObject.Reactants, [this](const ParticleKindForChemicalReaction& ReactionReactant)
+    {
+        const auto NumberOfParticlesOfKindFoundInProximityIterator = LocalThreadParticlesInProximityObject.ParticlesKindsFoundInProximity.find(ReactionReactant.ParticleKindId);
+
+        const UnsignedInt NumberOfParticlesOfKindFoundInProximity = NumberOfParticlesOfKindFoundInProximityIterator != LocalThreadParticlesInProximityObject.ParticlesKindsFoundInProximity.end() ? NumberOfParticlesOfKindFoundInProximityIterator->second : 0;
+
+        return ReactionReactant.Counter <= NumberOfParticlesOfKindFoundInProximity;
+    });
 }
 
 void CellEngineSimulationSpace::PrepareRandomReaction()

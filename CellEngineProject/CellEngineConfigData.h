@@ -2,6 +2,20 @@
 #ifndef CELL_ENGINE_CONFIG_DATA_H
 #define CELL_ENGINE_CONFIG_DATA_H
 
+// [DIAGNOSTIC COUNTERS 2026-12] The counters which were used to find out why the reactions that walk a chain of nucleic acid did not work are
+// kept, because they found three real faults and would find the next one in one run instead of in a day. They are switched OFF here, and then
+// they cost NOTHING AT ALL: every one of them sat in a path which runs for every candidate particle of every reaction and for every sector of
+// every step, and a counter shared by all threads makes them fight over the same line of cache, which on sixty four threads is paid for in
+// every single step. Define the name below to have them counted again.
+// #define CELL_ENGINE_DIAGNOSTIC_COUNTERS_OF_REACTIONS_WITH_LINKS
+
+#ifdef CELL_ENGINE_DIAGNOSTIC_COUNTERS_OF_REACTIONS_WITH_LINKS
+    #define COUNT_FOR_DIAGNOSIS(InstructionOfCounting) InstructionOfCounting
+#else
+    #define COUNT_FOR_DIAGNOSIS(InstructionOfCounting)
+#endif
+
+
 #include "vmath.h"
 #include <random>
 
@@ -192,6 +206,157 @@ public:
     // which is itself what stops the program. The cure is to keep the UNIQUE NUMBER of the linked particle instead of its address, and to
     // look the particle up by that number. That is a change to how links are stored, not a guard that can be added at the point of use.
     bool AddChemicalReactionsOfTranscriptionAndTranslation{ false };
+    // [MISSING STARTING COUNTS 2026-12] NEW: how many copies to give to a kind of particle which is asked for by a reaction but which the data
+    // of Illinois leaves with no copies at all. Without any copies such a reaction can never be chosen, because one of the things it needs does
+    // not exist anywhere in the cell.
+    bool AddStartingCountsForSpeciesMissingFromTheData{ true };
+    UnsignedInt NumberOfCopiesForSpeciesMissingFromTheData{ 100 };
+    // [PROTEASE 2026-12] NEW: the reactions which break a protein down to single amino acids, one amino acid at a time, done by a real particle
+    // of a protease. Switched off by default, exactly like the reactions of transcription and of translation.
+    bool AddChemicalReactionsOfDigestionOfProteinsByProtease{ false };
+    // [NO NUCLEOTIDE LEFT OUT 2026-12] NEW: how far from its wanted voxel a nucleotide of the chromosome may be put when that voxel is taken.
+    // One means only the twenty six voxels which touch it, which is what the program did before and which left about one letter in seventeen
+    // MISSING FROM THE CHAIN - and a missing letter makes the sequence itself wrong, not only the picture.
+    UnsignedInt MaximalDistanceInVoxelsForPlacingNucleotideOfChromosome{ 3 };
+    bool FoldingOfChromosomeKeepsAwayFromTheChainAlreadyLaid{ false };
+    bool EveryParticleAlreadyPlacedIsAnObstacleForTheChromosome{ true };
+    bool PushTheAxisOfChromosomeOutOfParticlesAlreadyPlaced{ true };
+    // [AD 4 2026-12] OFF for this genome, and the reason is measured, not assumed: of the 48 promoters which the table of operons verifies against
+    // the genome, exactly ONE carries the consensus box at minus thirty five at the distance where it belongs. Demanding that box would therefore
+    // stop transcription at 47 promoters out of 48. The machinery is built and tested and can be switched on for a genome whose promoters do
+    // carry such a box - see SequenceOfBox35OfPromoter and the two settings under it.
+    // [V26 2026-12] THE NUMBERS OF THE FOUR BUILDING BLOCKS WHICH REACTIONS EAT, GIVEN FOR THE WHOLE CELL.
+    //
+    // Why they are raised. The data of this organism gives about two thousand copies of each of the four nucleotide triphosphates for the whole
+    // cell. The cell has a radius of two hundred nanometres, so its volume is 3.35 x 10^-17 of a litre, and two thousand particles in that volume
+    // is a concentration of one tenth of a millimolar. A real bacterium holds adenosine triphosphate at about three millimolar and guanosine
+    // triphosphate at about half a millimolar, so the data is roughly five times too thin even for the real molecule, and in the simulation it is
+    // far worse than five times: a reaction can only use what lies in its own cube of thirty two voxels, and at that concentration a ribosome has
+    // a guanosine triphosphate in its own cube only about one time in five. That is why translation never began in the whole cell although every
+    // ingredient existed somewhere - measured, and proved by taking the guanosine triphosphate away from the separated test, which then also
+    // stopped starting.
+    //
+    // Fifty thousand for the whole cell is two and a half millimolar, which is the order of the most plentiful nucleotide of a real bacterium, and
+    // it puts about five of them in every cube, so a ribosome and a polymerase can reliably find one. The number is for the WHOLE cell; a test
+    // which generates one eighth of it divides every starting count by eight, so the eighth receives six thousand two hundred and fifty of each.
+    // [TRANSLATION BEGINS AS IT DOES IN NATURE 2026-12] HOW A RIBOSOME IS ALLOWED TO DECIDE THAT AN RNA CAN BE READ.
+    //
+    // Until now one single test decided it: did the letters of the RNA begin with an invented marker of eight letters. No RNA of this cell ever
+    // begins with it, neither the ones the generation places, which carry the letters of their own gene, nor the ones transcription writes,
+    // which carry the complement of the DNA. So translation could never begin at all, however many ribosomes, messengers or building blocks
+    // stood together.
+    //
+    // In its place stand the two ways a real bacterium begins, both of which this organism uses:
+    //
+    //   WAY ONE, with a leader. Somewhere in front of the first codon of the protein there is a short stretch rich in guanine, called the
+    //   sequence of Shine and Dalgarno, which is the mirror image of the tail of the RNA inside the small half of the ribosome, so that the two
+    //   hold on to each other. A few letters after it stands the first codon of the protein. Measured on this genome: the stretch really is
+    //   there, its guanine rising from 12 per cent in the genome as a whole to 45 per cent eight letters before the codon, and 43 per cent of
+    //   the genes carry five or six of the six letters where only 1.4 per cent of random places do.
+    //
+    //   WAY TWO, without a leader. The RNA simply begins with the first codon of the protein. The whole ribosome then takes hold of that codon
+    //   directly. Experiment on such bacteria shows that a start codon at the very first letter is by itself enough and nothing else is needed.
+    //
+    // The first codon of a protein is AUG in 440 of the 458 genes of this genome, GUG in 12 and UUG in 3, so those three are the ones looked for.
+    bool RecognizeStartOfTranslationByShineDalgarnoAndStartCodon{ true };
+    std::string SequenceOfShineDalgarno{ "AGGAGG" };
+    UnsignedInt SmallestNumberOfLettersOfShineDalgarnoWhichMustFit{ 5 };
+    UnsignedInt SmallestDistanceFromShineDalgarnoToStartCodon{ 3 };
+    UnsignedInt GreatestDistanceFromShineDalgarnoToStartCodon{ 13 };
+    // the search is stopped after this many letters, because the beginning of a protein always stands near the beginning of its messenger and a
+    // search without an end would be paid for in every sector of every step
+    UnsignedInt GreatestNumberOfLettersToSearchForStartOfTranslation{ 60 };
+    // the first amino acid of every protein is carried in by one special transfer RNA, the initiator, which in this organism is M_fmettrna_c.
+    // With this switched on, the reaction which begins a translation asks for one of them standing near, takes it away, and writes the first
+    // codon of the protein straight away, so that the protein really does begin at its first amino acid.
+    // [THE ENDING OF TRANSLATION AS IN THIS ORGANISM 2026-12] WHICH THREE LETTERS TELL A RIBOSOME TO STOP.
+    //
+    // In almost every living thing three groups of three letters mean "stop reading": UAA, UAG and UGA. Mycoplasma and its relatives, and
+    // therefore JCVI-syn3A, are one of the exceptions: in them UGA does NOT mean stop. It names the amino acid tryptophan, and a ribosome which
+    // meets it carries on reading and puts a tryptophan into the protein. Only UAA and UAG stop a ribosome of this organism.
+    //
+    // Reading UGA as a stop would cut short every protein of this cell whose gene happens to contain it, and that is a great many of them,
+    // because a genome as rich in A and T as this one contains UGA often.
+    //
+    // The letters are given in both spellings, with U and with T, because a sequence which came from the DNA carries T where an RNA carries U.
+    std::vector<std::string> StopCodonsOfTranslation{ "UAA", "UAG", "TAA", "TAG" };
+    bool CodonUGACodesTryptophanAsInThisOrganism{ true };
+
+    bool RequireInitiatorTransferRNAForStartOfTranslation{ true };
+    std::string NameOfInitiatorTransferRNA{ "M_fmettrna_c" };
+    // The initiator is now an ingredient of the reaction which begins a translation, so it meets exactly the difficulty the guanosine
+    // triphosphate met: the data gives 2019 of them for the whole cell, which is a quarter of one in each cube of thirty two voxels, and a
+    // ribosome can only use what lies in its own cube. Raised to twenty thousand it is about two and a half in each cube. This is above the
+    // share an initiator really has of the whole pool of transfer RNA, and it is a deliberate choice of the logical model: lower it and
+    // translation becomes rarer, raise it and it becomes commoner.
+    UnsignedInt NumberOfCopiesOfInitiatorTransferRNAForWholeCell{ 20000 };
+
+    bool RaiseStartingCountsOfNucleotideTriphosphates{ true };
+    UnsignedInt NumberOfCopiesOfEachNucleotideTriphosphateForWholeCell{ 50000 };
+
+    // [THE PROMOTER STANDS WHERE TRANSCRIPTION BEGINS 2026-12] HOW THE POSITION OF A PROMOTER IS DECIDED.
+    //
+    // Until now a promoter was made only when the table of operons wrote the six letters of the box at minus ten. That column holds a single
+    // dash in 145 of the 209 records, so 145 operons were thrown away before anything was even searched for, and only 48 promoters covering 98
+    // genes remained. Yet the table writes the place where transcription begins for 208 of the 209 operons, and that place IS the position at
+    // which the polymerase starts. The box was only ever a way of finding that place when it was not known.
+    //
+    // With this switched on, the place where transcription begins is taken as the position of the promoter for every operon which has one, and
+    // the box at minus ten is kept only as a refinement where the table really writes it. Measured: 208 promoters covering 448 genes.
+    bool UseTranscriptionStartSiteAsPositionOfPromoter{ true };
+
+    // WHAT TO DO WITH THE RECORDS WHOSE PLACE OF BEGINNING WAS NEVER MEASURED.
+    //
+    // Of the 209 records only 40 are marked as measured. In the others the place of beginning is simply the operon's own first letter, written
+    // in when the table was built because nothing better was known. Taken at face value, the transcript of such an operon would begin exactly on
+    // the first codon of its gene, so it would carry no leader at all, and 58 per cent of the messengers of the cell would be leaderless, where
+    // a real mycoplasma has about 16 per cent.
+    //
+    //    0 = take the place of beginning exactly as the table writes it. Simple, and shows what the data alone gives.
+    //    1 = for those records only, move the promoter a short way in front of the gene, so that the transcript carries the leader the gene
+    //        really has - the stretch rich in guanine which the ribosome holds on to. The 40 measured records keep their measured place.
+    UnsignedInt WayOfPlacingPromoterWhenThePlaceOfBeginningWasNeverMeasured{ 1 };
+    UnsignedInt NumberOfLettersOfLeaderToGiveSuchAnOperon{ 12 };
+
+    bool RecognizePromotersByBothBoxes{ false };
+    std::string SequenceOfBox35OfPromoter{ "TTGANA" };
+    UnsignedInt NumberOfLettersFromStartOfBox35ToStartOfBox10{ 23 };
+    UnsignedInt NumberOfLettersTheDistanceBetweenBoxesMayDifferBy{ 3 };
+    double MarginOfAvoidanceOfObstaclesByChromosomeInNm{ 0.0 };
+    UnsignedInt DistanceInVoxelsKeptByFoldingFromTheChainAlreadyLaid{ 0 };
+    // [LONGER SIGNATURE OF A PROMOTER 2026-12] NEW: how many letters of the genome are taken as the SIGNATURE of a promoter, and how many of
+    // them lie before the six letter box.
+    //
+    // Six letters are far too few to name a place in a genome: one chosen six letter sequence turns up by chance about once in every four
+    // thousand positions, which in this genome is about two hundred and sixty five times on the two strands together. A signature must have
+    // more than about eleven fully named letters before chance occurrences die out, because four multiplied by itself eleven times is larger
+    // than the number of positions in the genome. Twenty letters leaves an enormous margin.
+    bool FindPromotersByTheirLongerSignatureInTheGenome{ true };
+    UnsignedInt LengthOfSignatureOfPromoterInLetters{ 20 };
+    UnsignedInt NumberOfLettersOfSignatureBeforeBox10{ 7 };
+    // [PROMOTERS WITHOUT A WRITTEN POSITION 2026-12] NEW: twenty two operons of the table write down the six letters of their box but NOT where
+    // the box stands. They do, however, write down where the transcription of that operon begins, and a box of this kind always stands a short
+    // way before that place. Searching for the written letters in a small window around that place recovers those promoters as well. The window
+    // is small on purpose: in thirty positions a chance match is improbable, and the letters must be exactly the ones written down.
+    bool FindPromotersWhosePositionIsNotWrittenByTheirStartSite{ true };
+    UnsignedInt MaximalDistanceFromStartSiteToSearchForBox10{ 30 };
+    // [WHAT TOUCHES A BIG PARTICLE 2026-12] NEW: whether the particles which really TOUCH a big particle are added to the ones it may react
+    // with, beside the particles which merely happen to lie in the same sector.
+    //
+    // WHY THIS IS NEEDED. Two particles are allowed to react when both their centres fall inside the same sector, which is a cube of a fixed
+    // size painted on the space. A ribosome at the finest scale is forty voxels across while a sector is thirty two, so a ribosome never fits
+    // inside its own sector, most of the cube is filled by the ribosome itself, and a messenger RNA lying against its surface very often has
+    // its centre in the NEXT cube - where it is never looked at together with the ribosome. The cube does not move with the particle; this does.
+    bool AddParticlesWhichTouchBigParticlesToProximity{ true };
+    UnsignedInt SmallestRadiusInVoxelsOfParticleCountedAsBig{ 3 };
+    UnsignedInt ReachInVoxelsAroundBigParticleForProximity{ 2 };
+
+    // [THE PLACE WHERE THE PROTEIN IS BORN 2026-12] How many voxels BEYOND THE SURFACE of the ribosome the program may look for a free place in
+    // which to create the particle of the new protein when a translation begins. The looking starts one voxel beyond the surface and walks
+    // outwards, in six straight directions and eight corner directions at each distance, and stops at the first free place it finds. Before this
+    // was added the places tried were fixed numbers of voxels from the CENTRE of the ribosome, the largest of them 14, while the half-width of a
+    // ribosome at the finest scale is close to 20 voxels - so every place tried lay inside the ribosome itself and no protein could ever be born.
+    UnsignedInt NumberOfVoxelsBeyondTheSurfaceOfRibosomeToLookForPlaceForProtein{ 6 };
 
     // [SOURCE OF PROMOTERS 2026-12] where the promoters and the terminators come from. The finder of sequences which the project already
     // had reads them off the genome and always runs. The measured table adds the operons which were mapped experimentally, and every row

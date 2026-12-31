@@ -26,6 +26,22 @@ public:
     std::string SequenceStr;
     std::vector<ChainIdUInt16Type> Sequence;
 public:
+    // [AD 4 2026-12] A SECOND SIGNATURE WHICH MUST STAND BEFORE THE FIRST ONE ON THE SAME STRAND.
+    //
+    // What it is for: a promoter is not one box of six letters but TWO of them - the box at minus ten, where the two strands are pulled apart,
+    // and the box at minus thirty five, which the polymerase holds on to first. Six letters alone stand somewhere in a genome of this size by
+    // pure chance about two hundred and sixty five times, so one box can never say "this is a promoter". The two boxes together, at the
+    // distance which separates them, are as good as unique.
+    //
+    // How it is written: SecondSequenceStr holds the letters of the earlier box (IUPAC codes are allowed, so N stands for any letter), and
+    // NumberOfLettersFromStartOfSecondSequenceToStartOfFirst says how many letters lie between the beginning of that earlier box and the
+    // beginning of the first one. The distance between the two boxes of a real promoter is not fixed to the letter, so the test is allowed to
+    // look that many letters nearer and that many further, which NumberOfLettersTheDistanceMayDifferBy sets.
+    std::string SecondSequenceStr;
+    std::vector<ChainIdUInt16Type> SecondSequence;
+    UnsignedInt NumberOfLettersFromStartOfSecondSequenceToStartOfFirst{};
+    UnsignedInt NumberOfLettersTheDistanceMayDifferBy{};
+public:
     SpecialCompareFunctionType SpecialCompareFunction = nullptr;
 public:
     ParticleKindForChemicalReaction(const UniqueIdUInt32Type ParticleKindIdParam, const UnsignedInt CounterParam, std::string SequenceStrParam, const bool ToRemoveInReactionParam) : ParticleKindId(ParticleKindIdParam), Counter(CounterParam), SequenceStr(std::move(SequenceStrParam)), ToRemoveInReaction(ToRemoveInReactionParam)
@@ -42,6 +58,15 @@ public:
     }
     ParticleKindForChemicalReaction(const UniqueIdUInt32Type ParticleKindIdParam, const UnsignedInt CounterParam, std::string SequenceStrParam, const bool ToRemoveInReactionParam, const std::vector<UniqueIdUInt32Type>& LinkedParticlesTypesParam, SpecialCompareFunctionType SpecialCompareFunctionParam) : ParticleKindForChemicalReaction(ParticleKindIdParam, CounterParam, std::move(SequenceStrParam), ToRemoveInReactionParam, LinkedParticlesTypesParam)
     {
+        SpecialCompareFunction = std::move(SpecialCompareFunctionParam);
+    }
+    // [AD 4 2026-12] the reactant with TWO signatures: the second one stands this many letters before the first, give or take
+    ParticleKindForChemicalReaction(const UniqueIdUInt32Type ParticleKindIdParam, const UnsignedInt CounterParam, std::string SequenceStrParam, const bool ToRemoveInReactionParam, std::string SecondSequenceStrParam, const UnsignedInt NumberOfLettersFromStartOfSecondSequenceToStartOfFirstParam, const UnsignedInt NumberOfLettersTheDistanceMayDifferByParam, SpecialCompareFunctionType SpecialCompareFunctionParam) : ParticleKindForChemicalReaction(ParticleKindIdParam, CounterParam, std::move(SequenceStrParam), ToRemoveInReactionParam)
+    {
+        SecondSequenceStr = std::move(SecondSequenceStrParam);
+        SecondSequence = CellEngineUseful::ConvertStringSequenceToChainIdSequence(SecondSequenceStr);
+        NumberOfLettersFromStartOfSecondSequenceToStartOfFirst = NumberOfLettersFromStartOfSecondSequenceToStartOfFirstParam;
+        NumberOfLettersTheDistanceMayDifferBy = NumberOfLettersTheDistanceMayDifferByParam;
         SpecialCompareFunction = std::move(SpecialCompareFunctionParam);
     }
     ParticleKindForChemicalReaction() = default;

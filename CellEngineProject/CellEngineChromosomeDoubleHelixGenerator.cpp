@@ -288,7 +288,74 @@ void CellEngineChromosomeDoubleHelixGenerator::MeasureStatisticsOfGeneratedNucle
     Statistics.MinimalDistanceBetweenNucleotidesOfBothStrandsInNm = MinimalDistanceBetweenStrands;
 }
 
-bool CellEngineChromosomeDoubleHelixGenerator::GenerateNucleotidesOfBothStrands(const vector<ChromosomeBeadPosition>& Beads, const DoubleHelixParameters& ParametersParam)
+// [AD 3 2026-12] ONE POINT OF THE AXIS IS PUSHED OUT OF ONE PARTICLE WHICH ALREADY STANDS IN THE SPACE.
+// The point is moved straight away from the middle of that particle until it is just outside it, so the double helix wound around the axis
+// no longer runs through the particle and none of its nucleotides is lost. A point which lies exactly in the middle has no direction to be
+// pushed along, so it is pushed along X, which is as good as any other direction there.
+bool CellEngineChromosomeDoubleHelixGenerator::PushOnePointOfAxisOutOfOneObstacle(NucleotideOfChromosomePosition& PointOfAxis, const ChromosomeObstacleSphere& ObstacleObject, const double MarginInNm)
+{
+    const double DistanceToKeep = ObstacleObject.RadiusInNm + MarginInNm;
+
+    const double DifferenceX = PointOfAxis.X - ObstacleObject.X;
+    const double DifferenceY = PointOfAxis.Y - ObstacleObject.Y;
+    const double DifferenceZ = PointOfAxis.Z - ObstacleObject.Z;
+
+    const double SquaredDistance = DifferenceX * DifferenceX + DifferenceY * DifferenceY + DifferenceZ * DifferenceZ;
+
+    if (SquaredDistance >= DistanceToKeep * DistanceToKeep)
+        return false;
+
+    const double Distance = std::sqrt(SquaredDistance);
+
+    if (Distance < 1e-9)
+    {
+        PointOfAxis.X = ObstacleObject.X + DistanceToKeep;
+
+        return true;
+    }
+
+    const double HowMuchFurtherTheMultiplierMustTakeIt = DistanceToKeep / Distance;
+
+    PointOfAxis.X = ObstacleObject.X + DifferenceX * HowMuchFurtherTheMultiplierMustTakeIt;
+    PointOfAxis.Y = ObstacleObject.Y + DifferenceY * HowMuchFurtherTheMultiplierMustTakeIt;
+    PointOfAxis.Z = ObstacleObject.Z + DifferenceZ * HowMuchFurtherTheMultiplierMustTakeIt;
+
+    return true;
+}
+
+UnsignedInt CellEngineChromosomeDoubleHelixGenerator::PushPointsOfAxisOutOfObstaclesInOnePass(const vector<ChromosomeObstacleSphere>& Obstacles, const double MarginInNm)
+{
+    UnsignedInt NumberOfPointsPushedOut = 0;
+
+    for (auto& PointOfAxis : PointsOfAxis)
+        for (const auto& ObstacleObject : Obstacles)
+            if (PushOnePointOfAxisOutOfOneObstacle(PointOfAxis, ObstacleObject, MarginInNm) == true)
+                NumberOfPointsPushedOut++;
+
+    return NumberOfPointsPushedOut;
+}
+
+// Why this is needed at all: the folded chain is born as a ring of twelve vertices which is drawn without looking at anything, and the growth
+// which follows only refuses to ADD a vertex inside a particle - it can never undo a crossing the ring already had. Pushing a point out of one
+// particle can put it inside a neighbouring one, so the pass is repeated a few times, and it stops as soon as a pass has nothing left to move.
+UnsignedInt CellEngineChromosomeDoubleHelixGenerator::PushPointsOfAxisOutOfObstacles(const vector<ChromosomeObstacleSphere>& Obstacles, const double MarginInNm, const UnsignedInt NumberOfPasses)
+{
+    UnsignedInt NumberOfPointsPushedOut = 0;
+
+    for (UnsignedInt IndexOfPass = 0; IndexOfPass < NumberOfPasses; IndexOfPass++)
+    {
+        const UnsignedInt NumberOfPointsPushedOutInThisPass = PushPointsOfAxisOutOfObstaclesInOnePass(Obstacles, MarginInNm);
+
+        NumberOfPointsPushedOut += NumberOfPointsPushedOutInThisPass;
+
+        if (NumberOfPointsPushedOutInThisPass == 0)
+            break;
+    }
+
+    return NumberOfPointsPushedOut;
+}
+
+bool CellEngineChromosomeDoubleHelixGenerator::GenerateNucleotidesOfBothStrands(const vector<ChromosomeBeadPosition>& Beads, const DoubleHelixParameters& ParametersParam, const vector<ChromosomeObstacleSphere>& Obstacles, const double MarginOfPushingOutOfObstaclesInNm)
 {
     const auto TimeOfStart = chrono::high_resolution_clock::now();
 
@@ -299,6 +366,12 @@ bool CellEngineChromosomeDoubleHelixGenerator::GenerateNucleotidesOfBothStrands(
         return false;
 
     ResampleAxisToOnePointPerBasePair(Beads, Parameters.NumberOfBasePairsOfGenome);
+
+    // the axis is cleared of everything which already stands in the space BEFORE the frame and the strands are built on it, so that the
+    // nucleotides are wound around an axis which is already outside those particles
+    if (Obstacles.empty() == false && MarginOfPushingOutOfObstaclesInNm > 0.0)
+        Statistics.NumberOfPointsOfAxisPushedOutOfObstacles = PushPointsOfAxisOutOfObstacles(Obstacles, MarginOfPushingOutOfObstaclesInNm, 8);
+
     ComputeTangentsOfAxis();
     CarryRotationMinimizingFrameAlongAxis();
     SpreadAngleOfClosureOverAllPointsOfAxis();

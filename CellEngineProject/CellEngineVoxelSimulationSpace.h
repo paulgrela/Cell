@@ -103,6 +103,30 @@ public:
     void CheckCancelledParticlesIndexes();
     void CheckFormerExistedParticlesIndexes();
 public:
+    // [PROTEIN CREATED AT START OF TRANSLATION 2026-12] NEW: the answer of the VOXEL SPACE to the virtual method of
+    // CellEngineChemicalReactionsInBasicSimulationSpace - this is the only space which really creates the particle, by writing one voxel.
+    UniqueIdUInt64Type AddNewSingleParticleOfChosenKindAtChosenCenterInSimulationSpace(UniqueIdUInt32Type ParticleKindIdOfNewParticle, const vector3_Real32& CenterOfNewParticle) override;
+    // [WHAT TOUCHES A BIG PARTICLE 2026-12] NEW: adds to the particles of this sector those which really touch the big particles of this sector,
+    // found by reading the voxels in a shell around each big particle. Gives back how many were added.
+    UnsignedInt AddParticlesWhichTouchBigParticlesOfSectorToProximity(const std::vector<UniqueIdUInt64Type>& ParticlesInSector);
+    // [THE SERIAL PHASE READS EVERY BLOCK 2026-12] NEW: the answer of the voxel space - during the serial phase the particle is looked for in
+    // EVERY block of the space and not only in the container of the thread which is working.
+    Particle* FindParticleForReactionWithLinks(UniqueIdUInt64Type ParticleUniqueId) override;
+    // how often a linked particle had to be fetched out of another block, so that the use of this can be seen in the statistics
+    static inline std::atomic<UnsignedInt> NumberOfLinkedParticlesFoundInAnotherBlock{};
+    static inline std::atomic<UnsignedInt> NumberOfTimesTheSearchOfEveryBlockWasEntered{};
+    static inline std::atomic<UnsignedInt> NumberOfTimesTheSearchOfEveryBlockReallyLookedInTheBlocks{};
+    // only for a test: how many blocks there are and how many particles each holds just now
+    [[nodiscard]] std::string GetWhereTheParticlesAreForTest();
+    // [WHAT TOUCHES A BIG PARTICLE 2026-12] NEW: how many big particles were examined and how many touching particles were added altogether, so
+    // that a test can see whether this is doing anything at all
+    // these are shared by every worker thread, because each thread works on its own object of the space and a counter of its own would be read
+    // as zero from outside
+    static inline std::atomic<UnsignedInt> NumberOfBigParticlesExaminedForTouching{};
+    static inline std::atomic<UnsignedInt> NumberOfParticlesAddedBecauseTheyTouchABigParticle{};
+    // [WHAT TOUCHES A BIG PARTICLE 2026-12] NEW: the radius of a particle in voxels, worked out from how many voxels it fills
+    [[nodiscard]] static UnsignedInt GetRadiusInVoxelsOfParticleFromNumberOfItsVoxels(std::size_t NumberOfVoxelsOfParticle);
+public:
     explicit CellEngineVoxelSimulationSpace(ParticlesContainer<Particle>& ParticlesParam, bool GetMemoryForVoxelSpace, ThreadIdType ParallelTaskIndexParam, const ParallelTaskPosType& CurrentParallelTaskPosParam);
     ~CellEngineVoxelSimulationSpace() override;
 };

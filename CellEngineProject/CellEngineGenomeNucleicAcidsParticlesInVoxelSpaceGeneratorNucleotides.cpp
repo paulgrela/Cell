@@ -43,21 +43,24 @@ bool CellEngineGenomeNucleicAcidsParticlesInVoxelSpaceGenerator::IsVoxelInsideSp
 // A tight turn of the axis squeezes the inner strand, and there about one nucleotide in four hundred wants a voxel which its neighbour has
 // already taken. The nucleotide is then moved to the nearest free voxel of the 26 around it, which is a move of at most one voxel and so
 // below the resolution of the space anyway. Giving up on the nucleotide instead would leave a hole in the genome, which is far worse.
-bool CellEngineGenomeNucleicAcidsParticlesInVoxelSpaceGenerator::FindFreeVoxelNearPositionOfNucleotide(UnsignedInt& PosX, UnsignedInt& PosY, UnsignedInt& PosZ) const
+// [NO NUCLEOTIDE LEFT OUT 2026-12] NEW - looks for a free voxel in the shell of voxels which are exactly this many steps away from the wanted
+// one. Separated into its own function so that the search can be made ring by ring, nearest ring first, which keeps every nucleotide as close
+// to where the helix wanted it as it can be.
+bool CellEngineGenomeNucleicAcidsParticlesInVoxelSpaceGenerator::FindFreeVoxelInShellAroundPositionOfNucleotide(UnsignedInt& PosX, UnsignedInt& PosY, UnsignedInt& PosZ, const SignedInt DistanceOfShell) const
 {
-    if (IsVoxelInsideSpaceAndFree(PosX, PosY, PosZ) == true)
-        return true;
+    const UnsignedInt PosXWanted = PosX, PosYWanted = PosY, PosZWanted = PosZ;
 
-    for (SignedInt OffsetZ = -1; OffsetZ <= 1; OffsetZ++)
-        for (SignedInt OffsetY = -1; OffsetY <= 1; OffsetY++)
-            for (SignedInt OffsetX = -1; OffsetX <= 1; OffsetX++)
+    for (SignedInt OffsetZ = -DistanceOfShell; OffsetZ <= DistanceOfShell; OffsetZ++)
+        for (SignedInt OffsetY = -DistanceOfShell; OffsetY <= DistanceOfShell; OffsetY++)
+            for (SignedInt OffsetX = -DistanceOfShell; OffsetX <= DistanceOfShell; OffsetX++)
             {
-                if (OffsetX == 0 && OffsetY == 0 && OffsetZ == 0)
+                // only the outer skin of the cube is looked at - everything inside it was already looked at by the smaller shells before
+                if (std::abs(OffsetX) != DistanceOfShell && std::abs(OffsetY) != DistanceOfShell && std::abs(OffsetZ) != DistanceOfShell)
                     continue;
 
-                const UnsignedInt TestedPosX = PosX + static_cast<UnsignedInt>(OffsetX);
-                const UnsignedInt TestedPosY = PosY + static_cast<UnsignedInt>(OffsetY);
-                const UnsignedInt TestedPosZ = PosZ + static_cast<UnsignedInt>(OffsetZ);
+                const UnsignedInt TestedPosX = PosXWanted + static_cast<UnsignedInt>(OffsetX);
+                const UnsignedInt TestedPosY = PosYWanted + static_cast<UnsignedInt>(OffsetY);
+                const UnsignedInt TestedPosZ = PosZWanted + static_cast<UnsignedInt>(OffsetZ);
 
                 if (IsVoxelInsideSpaceAndFree(TestedPosX, TestedPosY, TestedPosZ) == true)
                 {
@@ -66,6 +69,30 @@ bool CellEngineGenomeNucleicAcidsParticlesInVoxelSpaceGenerator::FindFreeVoxelNe
                     return true;
                 }
             }
+
+    return false;
+}
+
+// [NO NUCLEOTIDE LEFT OUT 2026-12] CHANGED - the search now goes outwards shell by shell instead of looking only at the twenty six voxels which
+// touch the wanted one.
+//
+// WHY. When no free voxel was found the nucleotide was NOT CREATED AT ALL, so its letter went missing from the chain of nucleotides. A
+// polymerase reads the sequence by walking that chain, so a missing letter makes the SEQUENCE ITSELF WRONG and not merely the drawing of the
+// helix. Measured in the octant: about one letter in every seventeen was missing, which damages roughly three promoter boxes in every ten and
+// every gene that contains a gap.
+//
+// The cost is almost nothing, because the voxel the helix wanted is free for the great majority of nucleotides and then the very first test
+// below answers the question. Only the few per cent which collide pay for the wider search, and they pay only until a free voxel is found.
+bool CellEngineGenomeNucleicAcidsParticlesInVoxelSpaceGenerator::FindFreeVoxelNearPositionOfNucleotide(UnsignedInt& PosX, UnsignedInt& PosY, UnsignedInt& PosZ) const
+{
+    if (IsVoxelInsideSpaceAndFree(PosX, PosY, PosZ) == true)
+        return true;
+
+    const SignedInt MaximalDistanceToSearch = static_cast<SignedInt>(std::max(UnsignedInt{ 1 }, CellEngineConfigDataObject.MaximalDistanceInVoxelsForPlacingNucleotideOfChromosome));
+
+    for (SignedInt DistanceOfShell = 1; DistanceOfShell <= MaximalDistanceToSearch; DistanceOfShell++)
+        if (FindFreeVoxelInShellAroundPositionOfNucleotide(PosX, PosY, PosZ, DistanceOfShell) == true)
+            return true;
 
     return false;
 }
@@ -82,6 +109,47 @@ Particle* CellEngineGenomeNucleicAcidsParticlesInVoxelSpaceGenerator::DrawOneNuc
     if (FindFreeVoxelNearPositionOfNucleotide(PosX, PosY, PosZ) == false)
     {
         NumberOfNucleotidesNotPlaced++;
+
+        // [AD 3 2026-12 DIAGNOSTIC - TO BE REMOVED] which particle is sitting in the voxel this nucleotide wanted
+        if (PosX < CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension && PosY < CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension && PosZ < CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension)
+        {
+            const auto UniqueIdOfParticleInTheWantedVoxel = GetSpaceVoxel(PosX, PosY, PosZ);
+
+            if (UniqueIdOfParticleInTheWantedVoxel == GetZeroSimulationSpaceVoxel())
+                NumberOfTimesTheWantedVoxelWasFreeButTheSearchStillFailed++;
+            else
+                try
+                {
+                    const Particle& ParticleWhichBlocked = GetParticleFromUniqueId(UniqueIdOfParticleInTheWantedVoxel);
+
+                    WhichKindsOfParticlesBlockedTheNucleotides[ParticleWhichBlocked.ParticleKindId]++;
+
+                    if (ParticleWhichBlocked.ListOfVoxels.empty() == false)
+                    {
+                        UnsignedInt MinX = ParticleWhichBlocked.ListOfVoxels[0].X, MaxX = MinX, MinY = ParticleWhichBlocked.ListOfVoxels[0].Y, MaxY = MinY, MinZ = ParticleWhichBlocked.ListOfVoxels[0].Z, MaxZ = MinZ;
+
+                        for (const auto& VoxelOfParticle : ParticleWhichBlocked.ListOfVoxels)
+                        {
+                            MinX = std::min<UnsignedInt>(MinX, VoxelOfParticle.X), MaxX = std::max<UnsignedInt>(MaxX, VoxelOfParticle.X);
+                            MinY = std::min<UnsignedInt>(MinY, VoxelOfParticle.Y), MaxY = std::max<UnsignedInt>(MaxY, VoxelOfParticle.Y);
+                            MinZ = std::min<UnsignedInt>(MinZ, VoxelOfParticle.Z), MaxZ = std::max<UnsignedInt>(MaxZ, VoxelOfParticle.Z);
+                        }
+
+                        const double DifferenceX = static_cast<double>(PosX) - 0.5 * static_cast<double>(MinX + MaxX);
+                        const double DifferenceY = static_cast<double>(PosY) - 0.5 * static_cast<double>(MinY + MaxY);
+                        const double DifferenceZ = static_cast<double>(PosZ) - 0.5 * static_cast<double>(MinZ + MaxZ);
+
+                        HowDeepInsideTheBlockingParticleTheNucleotideWas[static_cast<UnsignedInt>(std::sqrt(DifferenceX * DifferenceX + DifferenceY * DifferenceY + DifferenceZ * DifferenceZ))]++;
+                        GreatestHalfOfTheBoxOfABlockingParticle = std::max(GreatestHalfOfTheBoxOfABlockingParticle, 0.5 * static_cast<double>(std::max({ MaxX - MinX, MaxY - MinY, MaxZ - MinZ }) + 1));
+                    }
+                }
+                catch (...)
+                {
+                    WhichKindsOfParticlesBlockedTheNucleotides[0]++;
+                }
+        }
+        else
+            NumberOfNucleotidesWantingAVoxelOutsideTheSpace++;
 
         return ParticlePrevious;
     }
@@ -188,6 +256,17 @@ bool CellEngineGenomeNucleicAcidsParticlesInVoxelSpaceGenerator::GenerateChromos
         ChromosomeChainParameters ParametersOfChain = CellEngineChromosomeChainGenerator::GetParametersForVoxelSpaceOfSize(CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension, NumberOfBasePairsOfGenomeUsed);
         ParametersOfChain.Seed = Seed;
 
+        // [AD 3 2026-12] WAY B: the folding is told to keep away from the chain it has already laid, by a distance given in VOXELS in the
+        // configuration and turned into nanometres here, where the size of a voxel is known. The purpose is that the two helices wound around
+        // two pieces of the axis can never want the same voxel, so that no nucleotide has to be moved and none is left out.
+        // [AD 3 2026-12] how far the axis keeps from the surface of a particle already standing in the space. It has to be at least the radius of
+        // the helix wound around the axis, or a nucleotide of that helix lands inside the particle and is left out of the genome.
+        if (CellEngineConfigDataObject.MarginOfAvoidanceOfObstaclesByChromosomeInNm > 0.0)
+            ParametersOfChain.MarginOfAvoidanceOfObstaclesInNm = CellEngineConfigDataObject.MarginOfAvoidanceOfObstaclesByChromosomeInNm;
+
+        if (CellEngineConfigDataObject.FoldingOfChromosomeKeepsAwayFromTheChainAlreadyLaid == true)
+            ParametersOfChain.ExtraClearanceFromTheChainInNm = static_cast<double>(CellEngineConfigDataObject.DistanceInVoxelsKeptByFoldingFromTheChainAlreadyLaid) * CellEngineParticlesPhysicalSizesInVoxelSpace::GetNanometresPerVoxel(CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension);
+
         const vector<ChromosomeObstacleSphere> Obstacles = (TakeRibosomesAsObstacles == true ? GetObstaclesForChromosomeFromParticlesAlreadyPlaced() : vector<ChromosomeObstacleSphere>());
 
         LoggersManagerObject.Log(STREAM("GENERATION OF CHROMOSOME AS NUCLEOTIDES: genome = " << NumberOfBasePairsOfGenomeUsed << " bp, obstacles = " << Obstacles.size() << ", voxel = " << CellEngineChromosomeChainGenerator::GetNanometresPerVoxel(CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension) << " nm, arc per nucleotide = " << CellEngineChromosomeDoubleHelixGenerator::GetArcPerNucleotideInNm(DoubleHelixParameters{}) << " nm"));
@@ -204,7 +283,11 @@ bool CellEngineGenomeNucleicAcidsParticlesInVoxelSpaceGenerator::GenerateChromos
 
         CellEngineChromosomeDoubleHelixGenerator HelixGeneratorObject;
 
-        ChromosomeWasGenerated = HelixGeneratorObject.GenerateNucleotidesOfBothStrands(ChainGeneratorObject.GetBeads(), ParametersOfHelix);
+        // [AD 3 2026-12] the axis is pushed out of everything which already stands in the space, by the radius of the helix wound around it plus
+        // one voxel, so that not one nucleotide of either strand can land inside such a particle and be left out of the genome
+        const double MarginOfPushingOutOfObstaclesInNm = CellEngineConfigDataObject.PushTheAxisOfChromosomeOutOfParticlesAlreadyPlaced == true ? ParametersOfHelix.RadiusOfBackboneInNm + CellEngineChromosomeChainGenerator::GetNanometresPerVoxel(CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension) : 0.0;
+
+        ChromosomeWasGenerated = HelixGeneratorObject.GenerateNucleotidesOfBothStrands(ChainGeneratorObject.GetBeads(), ParametersOfHelix, Obstacles, MarginOfPushingOutOfObstaclesInNm);
 
         StatisticsOfLastGeneratedNucleotides = HelixGeneratorObject.GetStatistics();
 

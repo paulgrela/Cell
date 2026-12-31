@@ -18,6 +18,7 @@ protected:
     std::tuple<std::vector<ChainIdUInt16Type>, std::string> GetNucleotidesSequenceInBothDirections(const std::vector<UniqueIdUInt64Type>& NucleotidesFoundInProximity, UnsignedInt SizeOfLoop);
     std::tuple<std::vector<ChainIdUInt16Type>, std::string> GetNucleotidesSequenceFromRNAInOneParticle(const std::vector<UniqueIdUInt64Type>& NucleotidesFoundInProximity, UnsignedInt SizeOfLoop);
 public:
+    bool CompareFitnessOfSecondSequenceStandingBeforeTheFirst(const ParticleKindForChemicalReaction& ParticleKindForReactionObject, Particle& ParticleObjectTestedForReaction);
     bool CompareFitnessOfDNASequenceByNucleotidesLoop(ComparisonType TypeOfComparison, const ParticleKindForChemicalReaction& ParticleKindForReactionObject, Particle& ParticleObjectTestedForReaction);
 protected:
     explicit CellEngineNucleicAcidsChemicalReactionsInSimulationSpace(ParticlesContainer<Particle>& ParticlesParam) : CellEngineNucleicAcidsComplexOperations(ParticlesParam), CellEngineBasicParticlesOperations(ParticlesParam)

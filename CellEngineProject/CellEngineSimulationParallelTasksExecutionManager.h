@@ -274,6 +274,11 @@ private:
     [[nodiscard]] std::uint32_t GetHopThresholdOfParticleKind(UniqueIdUInt32Type ParticleKindId) const;                            // 0 = never hops, 2^32-1 = hops at every step
 private:
     std::unique_ptr<VoxelSpaceBlocksStateForThreads> VoxelSpaceBlocksState;    // blocks, maps of particles, counters - created at the first execution, kept between executions
+protected:
+    // [THE SERIAL PHASE READS EVERY BLOCK 2026-12] NEW: read access to the blocks, so that a reaction running in the serial phase can find a
+    // particle linked to it wherever in the space it lies. Nothing is changed through this - the blocks stay private and are only looked into.
+    [[nodiscard]] VoxelSpaceBlocksStateForThreads* GetStateOfVoxelSpaceBlocksForReactionsWithLinks() const { return VoxelSpaceBlocksState.get(); }
+private:
     // [DIFFUSION 2026-12] NEW: indexed by ParticleKindId. Empty means every particle hops at every step, which is what the code did before.
     std::vector<std::uint32_t> HopThresholdsOfParticlesKinds;
     // [REACTIONS WHICH WALK A CHAIN 2026-12] NEW: one byte for every kind, so the hot path costs one reading and no search

@@ -50,6 +50,8 @@ struct ChromosomeChainParameters
     UnsignedInt GenomeLengthInBasePairs = 543379;       // the whole genome, which the beads share between them
     bool TakeNumberOfBeadsFromAchievedContourLength = true;  // true = fewer beads of more base pairs each when the cell cannot hold the whole contour
     double BeadRadiusInNm = 1.7;                        // radius of the sphere of one bead = half of the contour length of 10 bp
+    double ExtraClearanceFromTheChainInNm = 0.0;        // [AD 3] kept BEYOND the two bead radii, so the helices of two pieces of chain cannot share voxels
+    double MarginOfAvoidanceOfObstaclesInNm = 0.0;      // [AD 3] how far the axis keeps from the surface of a ribosome; 0 = the radius of a bead, as before
     double BeadSpacingInNm = 3.4;                       // contour length of 10 bp of dsDNA (10 x 0.34 nm)
     double ConfiningRadiusInNm = 190.0;                 // smaller than the 200 nm of the cell, so the chain never touches the membrane
     double PersistenceLengthInNm = 45.0;                // linear persistence length of naked dsDNA

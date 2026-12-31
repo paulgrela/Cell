@@ -29,7 +29,11 @@ protected:
         {
             UnsignedInt NucleotidesCounter = 1;
 
-            while (NucleotidesCounter < LengthOfSequence + 1 && ParticleObjectForReaction.*Direction != nullptr && ParticlePtr != nullptr)
+            // [G2 2026-12] CORRECTED, with your permission - the test was made on ParticleObjectForReaction, which is the particle the walk STARTED
+            // from and never changes while the walk runs, where it must be made on ParticlePtr, the particle the walk has REACHED. As it stood, a
+            // walk that ran off the end of a chain gave back nothing; now it gives back the last nucleotide before the end, which is what every
+            // caller wants. This is why a chain with gaps in it behaved so strangely.
+            while (NucleotidesCounter < LengthOfSequence + 1 && ParticlePtr != nullptr && ParticlePtr->*Direction != nullptr)
             {
                 ParticlePtr = ParticlePtr->*Direction;
                 NucleotidesCounter++;
@@ -48,7 +52,9 @@ protected:
         {
             UnsignedInt NucleotidesCounter = 1;
 
-            while (NucleotidesCounter < MaximalLengthOfSequence + 1 && ParticleObjectForReaction.*Direction != nullptr && ParticlePtr != nullptr && ParticlePtr->GenomeIndex != TargetGenomeIndex)
+            // [G2 2026-12] CORRECTED, with your permission - the same fault as in the function above: the test was made on the particle the walk
+            // started from instead of the one it has reached.
+            while (NucleotidesCounter < MaximalLengthOfSequence + 1 && ParticlePtr != nullptr && ParticlePtr->GenomeIndex != TargetGenomeIndex && ParticlePtr->*Direction != nullptr)
             {
                 ParticlePtr = ParticlePtr->*Direction;
                 NucleotidesCounter++;
@@ -179,6 +185,18 @@ protected:
                         // Before: if (LinkedParticlesPointersListObjectInternal->ParticleUniqueId == ParticleObject.ParticleUniqueId)
                         if (LinkedParticlesPointersListObjectInternal != nullptr && LinkedParticlesPointersListObjectInternal->ParticleUniqueId == ParticleObject.ParticleUniqueId)
                             LinkedParticlesPointersListObjectInternal = nullptr;
+                    // [LINKS BY UNIQUE NUMBER 2026-12] the list of unique numbers is kept in step with the list of addresses: the places
+                    // which hold the number of the particle being removed are cleared and then taken out in the same way.
+                    for (auto& UniqueIdOfLinkedParticle : LinkedParticlesPointersListObject->LinkedParticlesUniqueIdsList)
+                        if (UniqueIdOfLinkedParticle == ParticleObject.ParticleUniqueId)
+                            UniqueIdOfLinkedParticle = 0;
+
+                    for (UnsignedInt PositionOfLink = LinkedParticlesPointersListObject->LinkedParticlesKindsList.size(); PositionOfLink-- > 0; )
+                        if (PositionOfLink < LinkedParticlesPointersListObject->LinkedParticlesUniqueIdsList.size() && LinkedParticlesPointersListObject->LinkedParticlesUniqueIdsList[PositionOfLink] == 0)
+                            LinkedParticlesPointersListObject->LinkedParticlesKindsList.erase(LinkedParticlesPointersListObject->LinkedParticlesKindsList.begin() + static_cast<SignedInt>(PositionOfLink));
+
+                    erase_if(LinkedParticlesPointersListObject->LinkedParticlesUniqueIdsList, [](const UniqueIdUInt64Type UniqueIdOfLinkedParticle){ return UniqueIdOfLinkedParticle == 0; });
+
                     erase_if(LinkedParticlesPointersListObject->LinkedParticlesPointersList, [](const Particle *item){ return (item == nullptr); });
 
                     // [VOXEL THREADS DNA 2026-12] NEW: the back pointer of the partner must not stay pointing at a particle which is erased now
@@ -189,7 +207,7 @@ protected:
 
                     LinkedParticlesPointersListObject = nullptr;
                 }
-            ParticleObject.LinkedParticlesPointersList.clear();
+            ParticleObject.ClearAllLinksToParticles();
         }
         CATCH("delete linked particles pointers list");
     }

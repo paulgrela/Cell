@@ -46,6 +46,35 @@ public:
 
         return ParticleIterator == ParticlesOfSpace.end() ? nullptr : &ParticleIterator->second;
     }
+public:
+    // [A LINK MUST BE FOUND IN THE SERIAL PHASE 2026-12] NEW: true only while the SERIAL PHASE of the voxel space blocks is running.
+    //
+    // In that phase every other worker thread waits in the barrier, so nothing is being changed anywhere and the whole space belongs to the one
+    // thread which is working - the code of the serial phase says exactly that about its own exclusive region. Only then is it safe to look for
+    // a particle in the main container of the whole space, which is what the method below does.
+    bool ItIsTheSerialPhaseOfVoxelSpaceBlocksNow{};
+    // [THE SERIAL PHASE READS EVERY BLOCK 2026-12] NEW: the blocks of the whole space, handed to this object by the main object when the serial
+    // phase begins.
+    //
+    // WHY IT HAS TO BE HANDED OVER. The blocks belong to the MAIN object of the space. The serial phase is carried out by a WORKER object, which
+    // is a different object and whose own pointer to the blocks is empty. Without this the search of every block simply found nothing to search:
+    // measured, the search was entered 1186 times and never once reached the blocks.
+    void* PointerToTheStateOfVoxelSpaceBlocksForReactionsWithLinks{};
+public:
+    // [A LINK MUST BE FOUND IN THE SERIAL PHASE 2026-12] NEW: the particle of this unique id, for a reaction which has to reach a particle linked
+    // to it. The answer here is the plain one - only the container which this thread works on - and the voxel space answers it with more, because
+    // only there are the particles divided among blocks. The space of full atoms keeps this plain answer and so behaves exactly as before.
+    virtual Particle* FindParticleForReactionWithLinks(const UniqueIdUInt64Type ParticleUniqueId)
+    {
+        return FindParticleFromUniqueId(ParticleUniqueId);
+    }
+protected:
+    // [A LINK MUST BE FOUND WHEREVER THE PARTICLE IS KEPT 2026-12] TRIED AND TAKEN OUT AGAIN. A way of looking a linked particle up in the main
+    // container as well as in this thread's own one was written here and then removed, because reading the main container from inside a worker
+    // thread while other threads are changing it stopped the program at the very start of the parallel simulation. The behaviour which stands is
+    // the one the design intends: a link which cannot be found in the container this thread works on means that the reaction cannot be done
+    // HERE, and such reactions - those of nucleic acids and of particles carrying links - are deferred to the serial phase, where one thread
+    // works alone on the main container and every link can be found.
     // [VOXEL THREADS DNA 2026-12] CHANGED: in the workers of voxel space blocks the particle is only looked for and a miss is counted and logged instead of creating a ghost particle.
     // Before: return GetParticles()[ParticleUniqueId];
     inline Particle& GetParticleFromUniqueId(const UniqueIdUInt64Type ParticleUniqueId)
@@ -56,6 +85,18 @@ public:
                 return *ParticleFoundObject;
 
             NumberOfParticlesNotFoundByUniqueIdInThread++;
+
+            // [THE SPARE PARTICLE IS WIPED CLEAN 2026-12] ADDED. The spare particle given back when nothing was found is ONE AND THE SAME object
+            // for every miss in this thread, so whatever an earlier miss wrote into it is still there. The code which calls this asks questions
+            // like "has this nucleotide a next one?" before it walks the chain, and with a leftover Next the answer was YES and the chain was
+            // then walked from a pointer which pointed at nothing - which stopped the whole cell at the first transcription it reached, in
+            // PolymeraseRNATranscriptionStart. Wiping the four pointers and the three lists of links costs nothing measurable, because a miss is
+            // rare compared with a find, and it makes every such guard in the program work as it was written.
+            ParticleNotFoundByUniqueIdInThread.Next = nullptr;
+            ParticleNotFoundByUniqueIdInThread.Prev = nullptr;
+            ParticleNotFoundByUniqueIdInThread.PairedNucleotidePtr = nullptr;
+            ParticleNotFoundByUniqueIdInThread.SetParticleDockedToThisParticle(nullptr);
+            ParticleNotFoundByUniqueIdInThread.ClearAllLinksToParticles();
 
             return ParticleNotFoundByUniqueIdInThread;
         }

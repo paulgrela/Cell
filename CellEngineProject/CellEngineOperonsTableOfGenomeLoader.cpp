@@ -239,9 +239,67 @@ bool CellEngineOperonsTableOfGenomeLoader::FindHairpinOfTerminatorNearPositionIn
     return false;
 }
 
+// [LONGER SIGNATURE OF A PROMOTER 2026-12] NEW - cuts out of the genome the stretch of letters which is to serve as the SIGNATURE of a promoter.
+//
+// The signature begins a chosen number of letters BEFORE the six letter box and runs for the chosen length, so that it holds the box itself
+// together with the letters around it. Where in the signature the box ended up is given back as well, because when the same signature is later
+// found somewhere else in the genome the position of the box there has to be worked out from it.
+std::string CellEngineOperonsTableOfGenomeLoader::GetSignatureOfPromoterFromGenome(const std::string& GenomeSequence, const UnsignedInt PositionOfBox10, UnsignedInt& PositionOfBox10InsideSignature)
+{
+    const UnsignedInt LengthOfSignature = CellEngineConfigDataObject.LengthOfSignatureOfPromoterInLetters;
+    const UnsignedInt NumberOfLettersBefore = std::min(CellEngineConfigDataObject.NumberOfLettersOfSignatureBeforeBox10, PositionOfBox10);
+
+    const UnsignedInt PositionOfStartOfSignature = PositionOfBox10 - NumberOfLettersBefore;
+
+    if (PositionOfStartOfSignature + LengthOfSignature > GenomeSequence.length())
+    {
+        PositionOfBox10InsideSignature = 0;
+
+        return {};
+    }
+
+    PositionOfBox10InsideSignature = NumberOfLettersBefore;
+
+    return GenomeSequence.substr(PositionOfStartOfSignature, LengthOfSignature);
+}
+
+// [LONGER SIGNATURE OF A PROMOTER 2026-12] NEW - finds EVERY place in the genome where this signature of a promoter stands, on the strand as
+// written and on the other strand as its reverse complement, and gives back the position of the six letter box in each of those places.
+//
+// This is the step which turns recognition by POSITION into recognition by LETTERS. A promoter is no longer known only at the one position the
+// table of operons wrote down: it is known wherever its letters stand. Because the signature is twenty letters long, a chance match is
+// practically impossible - there are more than a million million different stretches of twenty letters and only about a million positions in
+// this genome - so this adds no false promoters.
+std::vector<UnsignedInt> CellEngineOperonsTableOfGenomeLoader::FindEveryPlaceOfSignatureOfPromoterInGenome(const std::string& GenomeSequence, const std::string& SignatureOfPromoter, const UnsignedInt PositionOfBox10InsideSignature)
+{
+    constexpr UnsignedInt LengthOfBox10OfPromoter = 6;
+
+    std::vector<UnsignedInt> PositionsOfBox10Found;
+
+    if (SignatureOfPromoter.empty() == true || SignatureOfPromoter.length() > GenomeSequence.length())
+        return PositionsOfBox10Found;
+
+    for (std::size_t PositionFound = GenomeSequence.find(SignatureOfPromoter); PositionFound != std::string::npos; PositionFound = GenomeSequence.find(SignatureOfPromoter, PositionFound + 1))
+        PositionsOfBox10Found.emplace_back(static_cast<UnsignedInt>(PositionFound) + PositionOfBox10InsideSignature);
+
+    // the other strand: the same letters read backwards and complemented. The box then sits at the mirrored place inside the signature.
+    const std::string SignatureOnTheOtherStrand = GetReverseComplementOfSequence(SignatureOfPromoter);
+
+    if (SignatureOnTheOtherStrand != SignatureOfPromoter)
+    {
+        const UnsignedInt PositionOfBox10InsideSignatureOnTheOtherStrand = SignatureOfPromoter.length() >= PositionOfBox10InsideSignature + LengthOfBox10OfPromoter ? static_cast<UnsignedInt>(SignatureOfPromoter.length()) - PositionOfBox10InsideSignature - LengthOfBox10OfPromoter : 0;
+
+        for (std::size_t PositionFound = GenomeSequence.find(SignatureOnTheOtherStrand); PositionFound != std::string::npos; PositionFound = GenomeSequence.find(SignatureOnTheOtherStrand, PositionFound + 1))
+            PositionsOfBox10Found.emplace_back(static_cast<UnsignedInt>(PositionFound) + PositionOfBox10InsideSignatureOnTheOtherStrand);
+    }
+
+    return PositionsOfBox10Found;
+}
+
 void CellEngineOperonsTableOfGenomeLoader::FillPromotersAndTerminatorsOfParticlesKindsManager(const std::string& GenomeSequence) const
 {
     constexpr UnsignedInt MaximalDistanceToSearchForBox10 = 8;
+    constexpr UnsignedInt LengthOfBox10OfPromoterInLetters = 6;
     constexpr UnsignedInt MaximalDistanceToSearchForHairpin = 60;
     constexpr UnsignedInt MinimalLengthOfStemOfTerminator = 4;
 
@@ -253,25 +311,108 @@ void CellEngineOperonsTableOfGenomeLoader::FillPromotersAndTerminatorsOfParticle
     }
 
     UnsignedInt NumberOfPromotersVerified = 0, NumberOfPromotersNotFound = 0, NumberOfPromotersAtTheStatedPosition = 0;
+    UnsignedInt NumberOfSignaturesCutOutOfTheGenome = 0, NumberOfPromotersAddedByTheirSignature = 0, NumberOfGenesWhoseTranscriptionCanNowStart = 0, NumberOfPromotersFoundFromTheirStartSite = 0;
     UnsignedInt NumberOfTerminatorsVerified = 0, NumberOfTerminatorsNotFound = 0;
+    UnsignedInt NumberOfPromotersPlacedWhereTranscriptionBegins = 0, NumberOfPromotersWhosePlaceOfBeginningWasNeverMeasured = 0, NumberOfPromotersMovedToGiveTheTranscriptALeader = 0;
 
     for (const auto& OperonObject : Operons)
     {
-        if (OperonObject.HasMeasuredBox10() == true && OperonObject.Box10Str.empty() == false)
+        // [PROMOTERS WITHOUT A WRITTEN POSITION 2026-12] ADDED - which place in the genome is this promoter searched around, and how far?
+        //
+        // When the table writes down WHERE the box stands, the search is made around that place and only a few letters either side are allowed.
+        // When the table writes down the six letters of the box but NOT where it stands - which is so for twenty two operons - the search is
+        // made around the place where the transcription of that operon begins, which the table does write down, because a box of this kind
+        // always stands a short way before it. Those operons were simply skipped before, and their promoters were lost.
+        const bool PositionOfBox10IsWrittenInTheTable = OperonObject.HasMeasuredBox10();
+        const bool PositionCanBeGuessedFromTheStartSite = PositionOfBox10IsWrittenInTheTable == false && CellEngineConfigDataObject.FindPromotersWhosePositionIsNotWrittenByTheirStartSite == true && OperonObject.PositionOfTranscriptionStartSite != 0;
+
+        // the table writes a single dash where it has no box at all, so such a record carries no letters to look for
+        const bool TableWritesTheLettersOfTheBox = OperonObject.Box10Str.length() >= LengthOfBox10OfPromoterInLetters;
+
+        if ((PositionOfBox10IsWrittenInTheTable == true || PositionCanBeGuessedFromTheStartSite == true) && TableWritesTheLettersOfTheBox == true)
         {
             UnsignedInt PositionOfBox10Found = 0;
 
-            if (FindSequenceOfBox10NearPositionInGenome(GenomeSequence, OperonObject.Box10Str, OperonObject.PositionOfBox10, MaximalDistanceToSearchForBox10, PositionOfBox10Found) == true)
+            const UnsignedInt PositionToSearchAround = PositionOfBox10IsWrittenInTheTable == true ? OperonObject.PositionOfBox10 : OperonObject.PositionOfTranscriptionStartSite;
+            const UnsignedInt DistanceToSearch = PositionOfBox10IsWrittenInTheTable == true ? MaximalDistanceToSearchForBox10 : CellEngineConfigDataObject.MaximalDistanceFromStartSiteToSearchForBox10;
+
+            if (FindSequenceOfBox10NearPositionInGenome(GenomeSequence, OperonObject.Box10Str, PositionToSearchAround, DistanceToSearch, PositionOfBox10Found) == true)
             {
-                if (PositionOfBox10Found == OperonObject.PositionOfBox10)
+                if (PositionOfBox10IsWrittenInTheTable == false)
+                    NumberOfPromotersFoundFromTheirStartSite++;
+
+                if (PositionOfBox10IsWrittenInTheTable == true && PositionOfBox10Found == OperonObject.PositionOfBox10)
                     NumberOfPromotersAtTheStatedPosition++;
 
                 ParticlesKindsManagerObject.Promoters.emplace(PositionOfBox10Found, Promoter{ 0, PositionOfBox10Found, 0, OperonObject.PositionOfStart });
 
                 NumberOfPromotersVerified++;
+                NumberOfGenesWhoseTranscriptionCanNowStart += OperonObject.LocusTagsOfGenes.size();
+
+                // [LONGER SIGNATURE OF A PROMOTER 2026-12] ADDED - the promoter is now also known BY ITS LETTERS and not only by its position.
+                //
+                // A stretch of twenty letters is cut out of the genome around the verified box, and every place in the genome where that same
+                // stretch stands - on either strand - is entered into the table as well. Twenty letters cannot occur twice by chance in a genome
+                // of this size, so nothing false is added; but a promoter which really does occur more than once is now found everywhere it
+                // occurs, which recognition by position alone could never do.
+                if (CellEngineConfigDataObject.FindPromotersByTheirLongerSignatureInTheGenome == true)
+                {
+                    UnsignedInt PositionOfBox10InsideSignature = 0;
+
+                    const std::string SignatureOfPromoter = GetSignatureOfPromoterFromGenome(GenomeSequence, PositionOfBox10Found, PositionOfBox10InsideSignature);
+
+                    if (SignatureOfPromoter.empty() == false)
+                    {
+                        NumberOfSignaturesCutOutOfTheGenome++;
+
+                        for (const UnsignedInt PositionOfBox10OfThisPlace : FindEveryPlaceOfSignatureOfPromoterInGenome(GenomeSequence, SignatureOfPromoter, PositionOfBox10InsideSignature))
+                            if (ParticlesKindsManagerObject.Promoters.contains(PositionOfBox10OfThisPlace) == false)
+                            {
+                                ParticlesKindsManagerObject.Promoters.emplace(PositionOfBox10OfThisPlace, Promoter{ 0, PositionOfBox10OfThisPlace, 0, OperonObject.PositionOfStart });
+
+                                NumberOfPromotersAddedByTheirSignature++;
+                            }
+                    }
+                }
             }
             else
                 NumberOfPromotersNotFound++;
+        }
+        else if (CellEngineConfigDataObject.UseTranscriptionStartSiteAsPositionOfPromoter == true && OperonObject.PositionOfTranscriptionStartSite != 0)
+        {
+            // [THE PROMOTER STANDS WHERE TRANSCRIPTION BEGINS 2026-12] ADDED - the operons which have no letters of a box, and which until now
+            // were thrown away, are given a promoter at the place where the table says their transcription begins. The whole reason is written
+            // beside the settings in CellEngineConfigData.h.
+            //
+            // One thing has to be looked at first. In the records whose place of beginning was never measured, that place is simply the operon's
+            // own first letter, written in when the table was built. Such an operon is recognised here by exactly that: its place of beginning is
+            // its own edge. Taken as it stands, its transcript would begin on the first codon of its gene and carry no leader at all. The setting
+            // decides what happens with those: either they are taken as they stand, or the promoter is moved a short way in front of the gene so
+            // that the transcript carries the leader the gene really has.
+            const UnsignedInt FirstLetterOfTheOperonItself = OperonObject.OnComplementStrand == false ? (OperonObject.PositionOfStart > 0 ? OperonObject.PositionOfStart - 1 : 0) : OperonObject.PositionOfEnd + 1;
+            const bool ThePlaceOfBeginningIsOnlyTheEdgeOfTheOperon = OperonObject.PositionOfTranscriptionStartSite == FirstLetterOfTheOperonItself;
+
+            UnsignedInt PositionOfThePromoter = OperonObject.PositionOfTranscriptionStartSite;
+
+            if (ThePlaceOfBeginningIsOnlyTheEdgeOfTheOperon == true && CellEngineConfigDataObject.WayOfPlacingPromoterWhenThePlaceOfBeginningWasNeverMeasured == 1)
+            {
+                const UnsignedInt LengthOfTheLeader = CellEngineConfigDataObject.NumberOfLettersOfLeaderToGiveSuchAnOperon;
+
+                if (OperonObject.OnComplementStrand == false)
+                    PositionOfThePromoter = PositionOfThePromoter > LengthOfTheLeader ? PositionOfThePromoter - LengthOfTheLeader : 0;
+                else
+                    PositionOfThePromoter = PositionOfThePromoter + LengthOfTheLeader;
+
+                NumberOfPromotersMovedToGiveTheTranscriptALeader++;
+            }
+
+            if (ThePlaceOfBeginningIsOnlyTheEdgeOfTheOperon == true)
+                NumberOfPromotersWhosePlaceOfBeginningWasNeverMeasured++;
+
+            ParticlesKindsManagerObject.Promoters.emplace(PositionOfThePromoter, Promoter{ 0, PositionOfThePromoter, 0, OperonObject.PositionOfStart });
+
+            NumberOfPromotersPlacedWhereTranscriptionBegins++;
+            NumberOfGenesWhoseTranscriptionCanNowStart += OperonObject.LocusTagsOfGenes.size();
         }
 
         if (OperonObject.HasIntrinsicTerminator() == true && OperonObject.LengthOfStemOfTerminator >= MinimalLengthOfStemOfTerminator)
@@ -293,6 +434,10 @@ void CellEngineOperonsTableOfGenomeLoader::FillPromotersAndTerminatorsOfParticle
     }
 
     LoggersManagerObject.Log(STREAM("TABLE OF OPERONS VERIFIED AGAINST THE GENOME: promoters inserted = " << NumberOfPromotersVerified << " (of which " << NumberOfPromotersAtTheStatedPosition << " stand exactly at the position of the table), promoters not found near the stated position = " << NumberOfPromotersNotFound << "; terminators inserted with the sequence of their stem as the key = " << NumberOfTerminatorsVerified << ", terminators whose hairpin could not be found = " << NumberOfTerminatorsNotFound));
+
+    LoggersManagerObject.Log(STREAM("PROMOTERS PLACED WHERE THE TABLE SAYS TRANSCRIPTION BEGINS = " << NumberOfPromotersPlacedWhereTranscriptionBegins << ", of those whose place of beginning was never measured and is only the edge of the operon = " << NumberOfPromotersWhosePlaceOfBeginningWasNeverMeasured << ", of those moved in front of the gene so that the transcript carries a leader = " << NumberOfPromotersMovedToGiveTheTranscriptALeader << " (way of placing = " << CellEngineConfigDataObject.WayOfPlacingPromoterWhenThePlaceOfBeginningWasNeverMeasured << ")"));
+
+    LoggersManagerObject.Log(STREAM("PROMOTERS KNOWN BY THEIR LETTERS AND NOT ONLY BY THEIR POSITION: signatures of " << CellEngineConfigDataObject.LengthOfSignatureOfPromoterInLetters << " letters cut out of the genome = " << NumberOfSignaturesCutOutOfTheGenome << ", further places where one of those signatures stands = " << NumberOfPromotersAddedByTheirSignature << ", promoters in the table altogether = " << ParticlesKindsManagerObject.Promoters.size() << ", of those found from the place where transcription begins because the table wrote no position = " << NumberOfPromotersFoundFromTheirStartSite << ", GENES WHOSE TRANSCRIPTION CAN NOW START = " << NumberOfGenesWhoseTranscriptionCanNowStart));
 }
 
 vector<string> CellEngineOperonsTableOfGenomeLoader::GetLocusTagsOfGenesNotCoveredByTable(const vector<string>& LocusTagsOfAllGenes) const

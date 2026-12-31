@@ -71,6 +71,8 @@ struct DoubleHelixStatistics
     // filled by the drawing into the voxel space, not by the geometry - see CellEngineGenomeNucleicAcidsParticlesInVoxelSpaceGeneratorNucleotides.cpp
     UnsignedInt NumberOfNucleotidesMovedToFreeVoxel{};
     UnsignedInt NumberOfNucleotidesNotPlaced{};
+    // [AD 3 2026-12] how many points of the axis had to be pushed out of a particle which already stood in the space
+    UnsignedInt NumberOfPointsOfAxisPushedOutOfObstacles{};
 };
 
 class CellEngineChromosomeDoubleHelixGenerator
@@ -90,6 +92,9 @@ private:
 private:
     [[nodiscard]] static double GetLengthOfClosedCurve(const std::vector<ChromosomeBeadPosition>& Beads);
     void ResampleAxisToOnePointPerBasePair(const std::vector<ChromosomeBeadPosition>& Beads, UnsignedInt NumberOfBasePairs);
+    UnsignedInt PushPointsOfAxisOutOfObstacles(const std::vector<ChromosomeObstacleSphere>& Obstacles, double MarginInNm, UnsignedInt NumberOfPasses);
+    UnsignedInt PushPointsOfAxisOutOfObstaclesInOnePass(const std::vector<ChromosomeObstacleSphere>& Obstacles, double MarginInNm);
+    static bool PushOnePointOfAxisOutOfOneObstacle(NucleotideOfChromosomePosition& PointOfAxis, const ChromosomeObstacleSphere& ObstacleObject, double MarginInNm);
     void ComputeTangentsOfAxis();
     void CarryRotationMinimizingFrameAlongAxis();
     void SpreadAngleOfClosureOverAllPointsOfAxis();
@@ -97,7 +102,7 @@ private:
     void MeasureStatisticsOfGeneratedNucleotides();
 public:
     // Beads is the axis from CellEngineChromosomeChainGenerator; the result is one position per base pair in each strand
-    bool GenerateNucleotidesOfBothStrands(const std::vector<ChromosomeBeadPosition>& Beads, const DoubleHelixParameters& ParametersParam);
+    bool GenerateNucleotidesOfBothStrands(const std::vector<ChromosomeBeadPosition>& Beads, const DoubleHelixParameters& ParametersParam, const std::vector<ChromosomeObstacleSphere>& Obstacles = std::vector<ChromosomeObstacleSphere>(), double MarginOfPushingOutOfObstaclesInNm = 0.0);
 public:
     [[nodiscard]] const std::vector<NucleotideOfChromosomePosition>& GetNucleotidesOfFirstStrand() const { return NucleotidesOfFirstStrand; }
     [[nodiscard]] const std::vector<NucleotideOfChromosomePosition>& GetNucleotidesOfSecondStrand() const { return NucleotidesOfSecondStrand; }

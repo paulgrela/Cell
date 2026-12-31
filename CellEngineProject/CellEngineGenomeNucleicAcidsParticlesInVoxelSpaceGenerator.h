@@ -35,7 +35,17 @@ protected:
     static void GetVoxelPositionOfNucleotide(const NucleotideOfChromosomePosition& PositionOfNucleotide, double NanometresPerVoxel, double CentreOfSpaceInVoxels, UnsignedInt& PosX, UnsignedInt& PosY, UnsignedInt& PosZ);
     [[nodiscard]] bool IsVoxelInsideSpaceAndFree(UnsignedInt PosX, UnsignedInt PosY, UnsignedInt PosZ) const;
     [[nodiscard]] bool FindFreeVoxelNearPositionOfNucleotide(UnsignedInt& PosX, UnsignedInt& PosY, UnsignedInt& PosZ) const;
+    // [NO NUCLEOTIDE LEFT OUT 2026-12] NEW: one shell of the search for a free voxel, at exactly this distance from the wanted voxel
+    [[nodiscard]] bool FindFreeVoxelInShellAroundPositionOfNucleotide(UnsignedInt& PosX, UnsignedInt& PosY, UnsignedInt& PosZ, SignedInt DistanceOfShell) const;
     Particle* DrawOneNucleotideOfStrandIntoVoxelSpace(Particle* ParticlePrevious, const NucleotideOfChromosomePosition& PositionOfNucleotide, char LetterOfNucleotide, UnsignedInt GenomeThread, UnsignedInt GenomeIndex, double NanometresPerVoxel, double CentreOfSpaceInVoxels, UnsignedInt& NumberOfNucleotidesMovedToFreeVoxel, UnsignedInt& NumberOfNucleotidesNotPlaced);
+    // [AD 3 2026-12 DIAGNOSTIC - TO BE REMOVED] what stopped the nucleotides which could not be placed
+    public:
+    inline static std::map<UniqueIdUInt32Type, UnsignedInt> WhichKindsOfParticlesBlockedTheNucleotides{};
+    inline static UnsignedInt NumberOfTimesTheWantedVoxelWasFreeButTheSearchStillFailed{};
+    inline static UnsignedInt NumberOfNucleotidesWantingAVoxelOutsideTheSpace{};
+    inline static std::map<UnsignedInt, UnsignedInt> HowDeepInsideTheBlockingParticleTheNucleotideWas{};
+    inline static double GreatestHalfOfTheBoxOfABlockingParticle{};
+    private:
     UnsignedInt DrawNucleotidesOfBothStrandsIntoVoxelSpace(const std::vector<NucleotideOfChromosomePosition>& NucleotidesOfFirstStrand, const std::vector<NucleotideOfChromosomePosition>& NucleotidesOfSecondStrand);
     void CloseBothStrandsOfChromosomeIntoCircles();
     void LogStatisticsOfGenerationOfNucleotides(UnsignedInt NumberOfNucleotidesDrawn, UnsignedInt NumberOfParticlesBeforeGeneration) const;

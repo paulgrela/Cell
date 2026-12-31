@@ -77,6 +77,7 @@ void CellEngineChemicalReactionsInSimulationSpace::MakingZeroSizeForContainersFo
 
         LocalThreadParticlesInProximityObject.NucleotidesFreeFoundInProximity.clear();
         LocalThreadParticlesInProximityObject.RNANucleotidesFreeFoundInProximity.clear();
+    LocalThreadParticlesInProximityObject.RNANucleotidesEmptyAndFreeFoundInProximity.clear();
         LocalThreadParticlesInProximityObject.RNANucleotidesFoundInProximity.clear();
 
         LocalThreadParticlesInProximityObject.DNANucleotidesFullFreeFoundInProximity.clear();
@@ -118,8 +119,32 @@ void CellEngineChemicalReactionsInSimulationSpace::SaveFoundFreeNucleotidesAndRN
     }
     else
     {
-        if (CellEngineUseful::IsRNA(ParticleObject.ParticleKindId) && ParticleObject.SequenceStr.substr(0, RNAStartSequence.length()) == RNAStartSequence)
-            LocalThreadParticlesInProximityObject.RNANucleotidesFreeFoundInProximity.emplace_back(ParticleUniqueId);
+        // [TRANSLATION BEGINS AS IT DOES IN NATURE 2026-12] CHANGED - WHICH RNA A RIBOSOME IS ALLOWED TO READ.
+        //
+        // Before, an RNA went on this list only if its letters began with an invented marker of eight letters, ACGUACGU. Not one RNA of this
+        // cell ever begins with it: the ones the generation places carry the letters of their own gene, and the ones transcription writes carry
+        // the complement of the DNA. The list was therefore always empty and translation could never begin, whatever else stood near the
+        // ribosome. Now an RNA goes on the list if a ribosome could really begin to read it - either because the RNA begins with the first codon
+        // of a protein, or because it carries the stretch which the ribosome holds on to with a first codon a few letters behind it.
+        if (CellEngineUseful::IsRNA(ParticleObject.ParticleKindId) == true)
+        {
+            if (CellEngineConfigDataObject.RecognizeStartOfTranslationByShineDalgarnoAndStartCodon == false)
+            {
+                if (ParticleObject.SequenceStr.substr(0, RNAStartSequence.length()) == RNAStartSequence)
+                    LocalThreadParticlesInProximityObject.RNANucleotidesFreeFoundInProximity.emplace_back(ParticleUniqueId);
+            }
+            else
+            {
+                UnsignedInt PositionWhereTranslationBegins = 0;
+
+                if (CellEngineUseful::FindWhereTranslationMayBeginInRNA(ParticleObject.SequenceStr, CellEngineConfigDataObject.SequenceOfShineDalgarno, CellEngineConfigDataObject.SmallestNumberOfLettersOfShineDalgarnoWhichMustFit, CellEngineConfigDataObject.SmallestDistanceFromShineDalgarnoToStartCodon, CellEngineConfigDataObject.GreatestDistanceFromShineDalgarnoToStartCodon, CellEngineConfigDataObject.GreatestNumberOfLettersToSearchForStartOfTranslation, PositionWhereTranslationBegins) == true)
+                    LocalThreadParticlesInProximityObject.RNANucleotidesFreeFoundInProximity.emplace_back(ParticleUniqueId);
+            }
+        }
+        // [AN EMPTY RNA TO BEGIN A TRANSCRIPTION WITH 2026-12] ADDED - an RNA with no letters in it and nothing linked to it is a particle which
+        // a polymerase may take as the beginning of a new RNA. See the note at the list in the structure.
+        if (CellEngineUseful::IsRNA(ParticleObject.ParticleKindId) && ParticleObject.SequenceStr.empty() == true && ParticleObject.GetNumberOfLinkedParticles() == 0)
+            LocalThreadParticlesInProximityObject.RNANucleotidesEmptyAndFreeFoundInProximity.emplace_back(ParticleUniqueId);
         if (CellEngineUseful::IsDNA(ParticleObject.ParticleKindId) && ParticleObject.Next == nullptr && ParticleObject.Prev == nullptr)
             LocalThreadParticlesInProximityObject.NucleotidesFreeFoundInProximity.emplace_back(ParticleUniqueId);
         if (CellEngineUseful::IsRNA(ParticleObject.ParticleKindId))

@@ -87,6 +87,43 @@ class CellEngineAminoAcidsManager
         const_cast<CellEngineAminoAcid&>(CellEngineAminoAcidObject).tRNAChargedNumId = ParticlesKindsManagerObject.GetParticleKindFromStrId(CellEngineAminoAcidObject.tRNAChargedName)->ParticleKindId;
     }
 public:
+    // [CHARGED TRANSFER RNA ON THE PATH OF GENERATION 2026-12] NEW: the same mapping as MapAminoAcidsIdToAminoAcidsObject below, but it does
+    // not fall over when a name is not registered as a kind of particle.
+    //
+    // Why it is needed. MapAminoAcidsIdToAminoAcidsObject has exactly ONE caller in the whole program, in the reader of the binary file. On
+    // the path of GENERATING a cell from scratch - add the data of Illinois, read the reactions, generate the whole cell - it is therefore
+    // NEVER called, so no amino acid and no transfer RNA is known by its number, IstRNACharged answers false for every kind, the list of
+    // charged transfer RNAs found in the proximity is always empty, and a translation can neither begin nor go on. This is the same kind of
+    // fault as the linking of the kinds with the reactions, which had only one caller in the same place.
+    //
+    // It gives back how many amino acids were really mapped, so that the caller can say so in the log instead of guessing.
+    UnsignedInt MapAminoAcidsIdToAminoAcidsObjectForKindsWhichAreRegistered()
+    {
+        UnsignedInt NumberOfAminoAcidsMapped = 0;
+
+        for (auto& AminoAcidObject : CellEngineNamesForAminoAcidsMap)
+        {
+            const auto ParticleKindOfAminoAcid = ParticlesKindsManagerObject.GetParticleKindFromStrId(AminoAcidObject.second->Name);
+            const auto ParticleKindOftRNAUncharged = ParticlesKindsManagerObject.GetParticleKindFromStrId(AminoAcidObject.second->tRNAUnchargedName);
+            const auto ParticleKindOftRNACharged = ParticlesKindsManagerObject.GetParticleKindFromStrId(AminoAcidObject.second->tRNAChargedName);
+
+            if (ParticleKindOfAminoAcid.has_value() == false || ParticleKindOftRNAUncharged.has_value() == false || ParticleKindOftRNACharged.has_value() == false)
+                continue;
+
+            const_cast<CellEngineAminoAcid&>(*AminoAcidObject.second).ParticleKindId = ParticleKindOfAminoAcid.value().ParticleKindId;
+            const_cast<CellEngineAminoAcid&>(*AminoAcidObject.second).tRNAUnchargedNumId = ParticleKindOftRNAUncharged.value().ParticleKindId;
+            const_cast<CellEngineAminoAcid&>(*AminoAcidObject.second).tRNAChargedNumId = ParticleKindOftRNACharged.value().ParticleKindId;
+
+            CellEngineAminoAcidsIdMap[AminoAcidObject.second->ParticleKindId] = AminoAcidObject.second;
+            CellEnginetRNAChargedIdMap[AminoAcidObject.second->tRNAChargedNumId] = AminoAcidObject.second;
+            CellEnginetRNAUnchargedIdMap[AminoAcidObject.second->tRNAUnchargedNumId] = AminoAcidObject.second;
+
+            NumberOfAminoAcidsMapped++;
+        }
+
+        return NumberOfAminoAcidsMapped;
+    }
+public:
     void MapAminoAcidsIdToAminoAcidsObject()
     {
         for (auto& AminoAcidObject : CellEngineNamesForAminoAcidsMap)
@@ -97,6 +134,15 @@ public:
             CellEnginetRNAChargedIdMap[AminoAcidObject.second->tRNAChargedNumId] = AminoAcidObject.second;
             CellEnginetRNAUnchargedIdMap[AminoAcidObject.second->tRNAUnchargedNumId] = AminoAcidObject.second;
         }
+    }
+
+    // [PROTEASE 2026-12] NEW: the amino acid which these three letters stand for, or nothing when they stand for none. The table of codons
+    // itself stays private; only this way of asking it is public, so nothing outside this class can change the table.
+    [[nodiscard]] const CellEngineAminoAcid* GetAminoAcidForCodon(const std::string& Codon) const
+    {
+        const auto AminoAcidForThisCodonIterator = CellEngineCodonsForAminoAcidsMap.find(Codon);
+
+        return AminoAcidForThisCodonIterator != CellEngineCodonsForAminoAcidsMap.end() ? AminoAcidForThisCodonIterator->second : nullptr;
     }
 
     void MapAminoAcidsForProperCodons()
@@ -201,6 +247,16 @@ public:
 
         CellEngineCodonsForAminoAcidsMap["TGG"] = &Tryptophan;
         CellEngineCodonsForAminoAcidsMap["UGG"] = &Tryptophan;
+
+        // [THE ENDING OF TRANSLATION AS IN THIS ORGANISM 2026-12] In Mycoplasma and its relatives, and so in JCVI-syn3A, the three letters UGA
+        // are not a stop but a second way of writing tryptophan. A ribosome of this organism which meets them carries on reading and puts a
+        // tryptophan into the protein, using the very same charged transfer RNA as for UGG. The reason is written beside the setting in
+        // CellEngineConfigData.h.
+        if (CellEngineConfigDataObject.CodonUGACodesTryptophanAsInThisOrganism == true)
+        {
+            CellEngineCodonsForAminoAcidsMap["TGA"] = &Tryptophan;
+            CellEngineCodonsForAminoAcidsMap["UGA"] = &Tryptophan;
+        }
 
         CellEngineCodonsForAminoAcidsMap["TAC"] = &Tyrosine;
         CellEngineCodonsForAminoAcidsMap["TAT"] = &Tyrosine;

@@ -1,4 +1,5 @@
 
+#include <algorithm>
 #include "CellEngineNucleicAcidsChemicalReactionsInSimulationSpace.h"
 
 constexpr UnsignedInt LengthOfTemplateForRNA = 32;
@@ -58,6 +59,58 @@ tuple<vector<ChainIdUInt16Type>, string> CellEngineNucleicAcidsChemicalReactions
     return { TemplateSequence, TemplateSequenceStr };
 }
 
+// [AD 4 2026-12] TESTS THE SECOND SIGNATURE, WHICH MUST STAND BEFORE THE FIRST ONE ON THE SAME STRAND.
+//
+// How it is done, step by step. The particle given here is the first letter of the box which has already been found. The chain of nucleotides
+// is walked BACKWARDS from it, by Prev, for as many letters as separate the beginning of the earlier box from the beginning of this one, plus
+// the length of the earlier box itself. Walking backwards gives the letters in the opposite order to the one they have in the genome, so the
+// stretch which belongs to the earlier box is taken from the end of what was read and turned round again. The distance between the two boxes of
+// a real promoter is not the same to the letter in every promoter, so the whole test is repeated for the distance itself and for a few letters
+// nearer and further, and one single fit is enough.
+bool CellEngineNucleicAcidsChemicalReactionsInSimulationSpace::CompareFitnessOfSecondSequenceStandingBeforeTheFirst(const ParticleKindForChemicalReaction& ParticleKindForReactionObject, Particle& ParticleObjectTestedForReaction)
+{
+    const UnsignedInt LengthOfSecondSequence = ParticleKindForReactionObject.SecondSequenceStr.length();
+
+    if (LengthOfSecondSequence == 0)
+        return true;
+
+    const UnsignedInt GreatestDistanceToRead = ParticleKindForReactionObject.NumberOfLettersFromStartOfSecondSequenceToStartOfFirst + ParticleKindForReactionObject.NumberOfLettersTheDistanceMayDifferBy;
+
+    if (GreatestDistanceToRead == 0)
+        return true;
+
+    // Read backwards once, as far as the furthest distance which is allowed, and then try every allowed distance inside what was read.
+    // The walk gives back the letter of the particle it starts from as the FIRST letter, so to reach a letter which lies this many letters
+    // before it, one letter more than that distance has to be read.
+    const auto [ParticlePtr, ParticlePtrPrev, NucleotidesCounter, LettersReadBackwards, LettersReadBackwardsAsVector] = GetNucleotidesSequence(&Particle::Prev, GreatestDistanceToRead + 1, ParticleObjectTestedForReaction, true, true, [](const Particle*){ return true; });
+
+    if (LettersReadBackwards.length() < ParticleKindForReactionObject.NumberOfLettersFromStartOfSecondSequenceToStartOfFirst + 1)
+        return false;
+
+    const UnsignedInt SmallestDistanceToTry = ParticleKindForReactionObject.NumberOfLettersFromStartOfSecondSequenceToStartOfFirst > ParticleKindForReactionObject.NumberOfLettersTheDistanceMayDifferBy ? ParticleKindForReactionObject.NumberOfLettersFromStartOfSecondSequenceToStartOfFirst - ParticleKindForReactionObject.NumberOfLettersTheDistanceMayDifferBy : LengthOfSecondSequence;
+
+    for (UnsignedInt DistanceToTry = SmallestDistanceToTry; DistanceToTry <= GreatestDistanceToRead; DistanceToTry++)
+    {
+        if (DistanceToTry + 1 < LengthOfSecondSequence || DistanceToTry + 1 > LettersReadBackwards.length())
+            continue;
+
+        // the letter which lies DistanceToTry letters before the first box sits at that very place in what was read backwards, and the box runs
+        // from there towards the first box, so it has to be turned round to be read in the order of the genome
+        std::string LettersOfTheEarlierBox = LettersReadBackwards.substr(DistanceToTry - LengthOfSecondSequence + 1, LengthOfSecondSequence);
+
+        std::ranges::reverse(LettersOfTheEarlierBox);
+
+        bool FoundSecondSequenceNotFit = false;
+
+        CellEngineUseful::CompareSequences(ParticleKindForReactionObject.SecondSequence, CellEngineUseful::ConvertStringSequenceToChainIdSequence(LettersOfTheEarlierBox), FoundSecondSequenceNotFit, false);
+
+        if (FoundSecondSequenceNotFit == false)
+            return true;
+    }
+
+    return false;
+}
+
 bool CellEngineNucleicAcidsChemicalReactionsInSimulationSpace::CompareFitnessOfDNASequenceByNucleotidesLoop(const ComparisonType TypeOfComparison, const ParticleKindForChemicalReaction& ParticleKindForReactionObject, Particle& ParticleObjectTestedForReaction)
 {
     bool FoundSequenceNotFit = false;
@@ -105,6 +158,12 @@ bool CellEngineNucleicAcidsChemicalReactionsInSimulationSpace::CompareFitnessOfD
         if (FoundSequenceNotFit == false)
             LoggersManagerObject.LogUnconditional(STREAM(terminal_colors_utils::green << "DNA SEQUENCE FOUND FIT" << terminal_colors_utils::white));
         #endif
+
+        // [AD 4 2026-12] the second signature is tested only once the first one fits, because walking the chain backwards costs time and most
+        // places in the genome are thrown out by the first box already
+        if (FoundSequenceNotFit == false && ParticleKindForReactionObject.SecondSequenceStr.empty() == false)
+            if (CompareFitnessOfSecondSequenceStandingBeforeTheFirst(ParticleKindForReactionObject, ParticleObjectTestedForReaction) == false)
+                FoundSequenceNotFit = true;
 
         if (FoundSequenceNotFit == false)
             if (ParticleKindForReactionObject.SpecialCompareFunction != nullptr)

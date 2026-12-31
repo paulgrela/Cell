@@ -8,6 +8,7 @@
 #include "CellEngineParticlesKindsManager.h"
 #include "CellEngineVoxelSimulationSpace.h"
 #include "CellEngineParticlesPhysicalSizesInVoxelSpace.h"
+#include "CellEngineAminoAcids.h"
 #include "CellEngineWholeCellGenerationPhasesManager.h"
 #include "CellEngineOperonsTableOfGenomeLoader.h"
 #include "CellEngineComplexesLocationsOfGenomeLoader.h"
@@ -209,6 +210,41 @@ void CellEngineWholeCellGenerationPhasesManager::LinkParticlesKindsWithChemicalR
             NumberOfParticlesKindsWithAnAssociatedChemicalReaction++;
 
     LoggersManagerObject.Log(STREAM("PARTICLES KINDS LINKED WITH CHEMICAL REACTIONS: kinds with at least one associated reaction = " << NumberOfParticlesKindsWithAnAssociatedChemicalReaction << " of " << ParticlesKindsManagerObject.ParticlesKinds.size()));
+
+    // [CHARGED TRANSFER RNA ON THE PATH OF GENERATION 2026-12] ADDED. The codons and the numbers of the amino acids and of the transfer RNAs
+    // are mapped here as well. Until now this was done ONLY by the reader of the binary file, so a cell generated from scratch knew no
+    // charged transfer RNA at all: IstRNACharged answered false for every kind, nothing was ever put into the list of charged transfer RNAs
+    // found in the proximity, and a translation could neither begin, because there was no first amino acid, nor go on, because there was no
+    // transfer RNA to answer the codon.
+    // [THE FOUR BUILDING BLOCKS OF RNA 2026-12] ADDED - the numbers of the kinds adenosine, cytidine, guanosine, thymidine and uridine
+    // triphosphate are found here as well.
+    //
+    // WHY. These five numbers are what IsFreeRNANucleotide and IsFreeDNANucleotide compare against, and a polymerase adds a nucleotide to a
+    // growing RNA only from among them. FindNucleotidesIdentifiers had exactly ONE caller in the whole program, in the reader of the binary
+    // file, so on the path of GENERATING a cell from scratch all five numbers stayed at zero. Nothing could then be recognised as a building
+    // block of RNA - worse, zero is itself the number of a registered kind, so entirely wrong particles were collected as if they were
+    // nucleotides - and a transcription which had begun could never add one single letter. This is the same kind of fault as the linking of the
+    // kinds with their reactions and the mapping of the amino acids, both of which had only one caller in that same place.
+    CellEngineParticlesBinaryDataFileReaderWriter::FindNucleotidesIdentifiers();
+
+    LoggersManagerObject.Log(STREAM("THE BUILDING BLOCKS OF RNA AND DNA FOUND BEFORE GENERATION: adenosine = " << CellEngineConfigDataObject.ATP_ID << ", cytidine = " << CellEngineConfigDataObject.CTP_ID << ", guanosine = " << CellEngineConfigDataObject.GTP_ID << ", thymidine = " << CellEngineConfigDataObject.TTP_ID << ", uridine = " << CellEngineConfigDataObject.UTP_ID));
+
+    CellEngineAminoAcidsManagerObject.MapAminoAcidsForProperCodons();
+
+    const UnsignedInt NumberOfAminoAcidsMapped = CellEngineAminoAcidsManagerObject.MapAminoAcidsIdToAminoAcidsObjectForKindsWhichAreRegistered();
+
+    LoggersManagerObject.Log(STREAM("AMINO ACIDS AND TRANSFER RNAS MAPPED BEFORE GENERATION: amino acids mapped = " << NumberOfAminoAcidsMapped));
+
+    // [MISSING STARTING COUNTS 2026-12] ADDED - the kinds which some reaction asks for but which the data leaves with no copies at all are given
+    // a starting number of copies here, BEFORE the particles are generated, so that the generation really creates them.
+    // [PROTEASE 2026-12] ADDED - the reactions which break proteins down, registered here for the same reason as the reactions of transcription
+    // and of translation: after the vector of reactions has been rebuilt and before the kinds are linked with their reactions.
+    if (CellEngineConfigDataObject.AddChemicalReactionsOfDigestionOfProteinsByProtease == true)
+        CellEngineIllinoisDataCreator::AddChemicalReactionsOfDigestionOfProteinsByProtease();
+
+    const UnsignedInt NumberOfKindsWhichWereGivenCopies = CellEngineIllinoisDataCreator::AddStartingCountsForSpeciesWhichAreAskedForByReactionsButHaveNoCopies();
+
+    LoggersManagerObject.Log(STREAM("STARTING COUNTS GIVEN TO KINDS WHICH HAD NONE: kinds = " << NumberOfKindsWhichWereGivenCopies));
 }
 
 void CellEngineWholeCellGenerationPhasesManager::ExecutePhaseOfClearingOfSpace() const

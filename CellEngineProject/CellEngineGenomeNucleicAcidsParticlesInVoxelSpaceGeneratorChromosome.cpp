@@ -26,16 +26,25 @@ vector<ChromosomeObstacleSphere> CellEngineGenomeNucleicAcidsParticlesInVoxelSpa
         const double NanometresPerVoxel = CellEngineChromosomeChainGenerator::GetNanometresPerVoxel(CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension);
         const double CentreOfSpaceInVoxels = 0.5 * static_cast<double>(CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension);
 
+        // [AD 3 2026-12] EVERY PARTICLE WHICH ALREADY STANDS IN THE SPACE IS AN OBSTACLE, and not the ribosomes alone.
+        // Why this was changed: the chromosome is generated after the ribosomes AND after the two kinds of polymerase. The folding used to be
+        // told about the ribosomes only, so the axis of the chain was free to run straight through a polymerase, and every nucleotide of the
+        // helix which then landed inside that polymerase could not be placed at all and was LEFT OUT OF THE GENOME. Taking everything which is
+        // already in the space as an obstacle makes the chain go round all of it, so no nucleotide is lost. Only particles which really occupy
+        // voxels can block anything, so a particle without voxels is passed over.
         std::vector<UniqueIdUInt32Type> KindsOfParticlesWhichAreObstacles;
 
         for (const auto& ParticleKindObject : ParticlesKindsManagerObject.ParticlesKinds)
-            for (const auto& ParticleKindSpecialDataObject : ParticleKindObject.second.ParticleKindSpecialDataSector)
-                if (ParticleKindSpecialDataObject.ParticleType == ParticlesTypes::Ribosome)
-                {
-                    KindsOfParticlesWhichAreObstacles.emplace_back(ParticleKindObject.second.ParticleKindId);
+            if (CellEngineConfigDataObject.EveryParticleAlreadyPlacedIsAnObstacleForTheChromosome == true)
+                KindsOfParticlesWhichAreObstacles.emplace_back(ParticleKindObject.second.ParticleKindId);
+            else
+                for (const auto& ParticleKindSpecialDataObject : ParticleKindObject.second.ParticleKindSpecialDataSector)
+                    if (ParticleKindSpecialDataObject.ParticleType == ParticlesTypes::Ribosome)
+                    {
+                        KindsOfParticlesWhichAreObstacles.emplace_back(ParticleKindObject.second.ParticleKindId);
 
-                    break;
-                }
+                        break;
+                    }
 
         for (const auto ParticleKindId : KindsOfParticlesWhichAreObstacles)
             for (const auto ParticleUniqueId : GetAllParticlesWithChosenParticleKindId(ParticleKindId))
@@ -43,6 +52,10 @@ vector<ChromosomeObstacleSphere> CellEngineGenomeNucleicAcidsParticlesInVoxelSpa
                 const Particle& ParticleObject = GetParticleFromUniqueId(ParticleUniqueId);
 
                 if (ParticleObject.ListOfVoxels.empty() == true)
+                    continue;
+
+                // the chromosome which is about to be generated must not be an obstacle for itself
+                if (ParticleObject.ParticleKindId == CellEngineConfigDataObject.DNAIdentifier || ParticleObject.ParticleKindId == CellEngineConfigDataObject.RNAIdentifier)
                     continue;
 
                 UnsignedInt MinX = ParticleObject.ListOfVoxels[0].X, MaxX = MinX;
@@ -58,7 +71,17 @@ vector<ChromosomeObstacleSphere> CellEngineGenomeNucleicAcidsParticlesInVoxelSpa
 
                 const double RadiusInVoxels = 0.5 * static_cast<double>(std::max({ MaxX - MinX, MaxY - MinY, MaxZ - MinZ }) + 1);
 
-                Obstacles.push_back(ChromosomeObstacleSphere{ (static_cast<double>(ParticleObject.Center.X) - CentreOfSpaceInVoxels) * NanometresPerVoxel, (static_cast<double>(ParticleObject.Center.Y) - CentreOfSpaceInVoxels) * NanometresPerVoxel, (static_cast<double>(ParticleObject.Center.Z) - CentreOfSpaceInVoxels) * NanometresPerVoxel, RadiusInVoxels * NanometresPerVoxel });
+                // [AD 3 2026-12] THE SPHERE IS PUT IN THE MIDDLE OF THE VOXELS OF THE PARTICLE, and no longer at Particle::Center.
+                // Why this was wrong: a ribosome which the generation of the whole cell puts into the space has its voxels written but its
+                // Center left at (0,0,0). Every obstacle was therefore reported at one and the same phantom point in the corner of the space,
+                // so the folding of the chain went round NOTHING and ran straight through every real ribosome, and each nucleotide of the helix
+                // which landed inside one of them was left out of the genome - which was the whole of this fault. The middle of the voxels is
+                // measured here anyway for the radius, so the position costs nothing more.
+                const double MiddleOfVoxelsX = 0.5 * static_cast<double>(MinX + MaxX);
+                const double MiddleOfVoxelsY = 0.5 * static_cast<double>(MinY + MaxY);
+                const double MiddleOfVoxelsZ = 0.5 * static_cast<double>(MinZ + MaxZ);
+
+                Obstacles.push_back(ChromosomeObstacleSphere{ (MiddleOfVoxelsX - CentreOfSpaceInVoxels) * NanometresPerVoxel, (MiddleOfVoxelsY - CentreOfSpaceInVoxels) * NanometresPerVoxel, (MiddleOfVoxelsZ - CentreOfSpaceInVoxels) * NanometresPerVoxel, RadiusInVoxels * NanometresPerVoxel });
             }
     }
     CATCH("getting obstacles for chromosome from particles already placed")

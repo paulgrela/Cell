@@ -478,6 +478,142 @@ void CellEngineIllinoisDataCreator::CheckHowManyParticlesKindsHasCounterAtStartO
     CATCH("checking how many particles kinds has counter at start of simulation equ zero")
 };
 
+// [MISSING STARTING COUNTS 2026-12] NEW - gives a starting number of copies to the kinds of particles which some reaction asks for but which the
+// data of Illinois leaves with no copies at all.
+//
+// WHY THIS IS NEEDED. Before a reaction can be chosen, every one of the things it needs must really be present somewhere in the cell. A kind of
+// particle which is registered but has no copies is a thing that exists in the dictionary and nowhere in the world, so every reaction asking for
+// it is dead for ever. Counting them showed seven such kinds with the ordinary set of reactions: four named proteins of the cell and three
+// substances. Giving each of them a starting number of copies makes every loaded reaction of that set able to be chosen.
+//
+// The names are written out here on purpose, so that it is plain which kinds were given copies by hand and which came from the measured data.
+// [V26 2026-12] RAISES THE NUMBER OF THE FOUR BUILDING BLOCKS WHICH THE REACTIONS EAT.
+//
+// The reason in full is written beside the two settings in CellEngineConfigData.h. In short: the data gives each of these four about two thousand
+// copies for the whole cell, which is one tenth of a millimolar, about five times thinner than a real bacterium even for the real molecule, and
+// thin enough that a ribosome had a guanosine triphosphate in its own cube of voxels only about one time in five, so translation never began.
+//
+// This is done HERE, at the end of the reading of the data, and not in the preparation which runs just before the generation, for one plain
+// reason: a test which generates one eighth of the cell divides every starting count by eight AFTER the data is read and BEFORE the generation
+// begins. A number set here is therefore divided along with all the others, so the figure in the configuration always means "for the whole cell",
+// whatever part of the cell is being generated. A number set in the preparation would escape that division and the eighth would receive eight
+// times too many.
+//
+// The count is written into the first sector of the kind and the others are set to zero, so that the total is exactly the number asked for and
+// not a multiple of it, because the generator adds up the counts of all the sectors of a kind.
+UnsignedInt CellEngineIllinoisDataCreator::RaiseStartingCountsOfTheFourNucleotideTriphosphates()
+{
+    UnsignedInt NumberOfKindsWhoseCountWasRaised = 0;
+
+    try
+    {
+        if (CellEngineConfigDataObject.RaiseStartingCountsOfNucleotideTriphosphates == false)
+            return 0;
+
+        static const std::vector<std::string> NamesOfTheFourNucleotideTriphosphates{ "M_atp_c", "M_gtp_c", "M_ctp_c", "M_utp_c" };
+
+        std::vector<std::pair<std::string, UnsignedInt>> WhatToRaiseAndToHowMany;
+
+        for (const auto& NameOfSpecies : NamesOfTheFourNucleotideTriphosphates)
+            WhatToRaiseAndToHowMany.emplace_back(NameOfSpecies, CellEngineConfigDataObject.NumberOfCopiesOfEachNucleotideTriphosphateForWholeCell);
+
+        // the initiator transfer RNA is raised for exactly the same reason, because it too is now eaten by a reaction which can only use what
+        // lies in its own cube of voxels
+        if (CellEngineConfigDataObject.RequireInitiatorTransferRNAForStartOfTranslation == true)
+            WhatToRaiseAndToHowMany.emplace_back(CellEngineConfigDataObject.NameOfInitiatorTransferRNA, CellEngineConfigDataObject.NumberOfCopiesOfInitiatorTransferRNAForWholeCell);
+
+        for (const auto& [NameOfSpecies, NumberOfCopiesWanted] : WhatToRaiseAndToHowMany)
+        {
+            const auto ParticleKindOfSpecies = ParticlesKindsManagerObject.GetParticleKindFromStrId(NameOfSpecies);
+
+            if (ParticleKindOfSpecies.has_value() == false)
+            {
+                LoggersManagerObject.Log(STREAM("BUILDING BLOCKS: the kind " << NameOfSpecies << " is not registered at all, so it was left alone"));
+
+                continue;
+            }
+
+            auto& ParticleKindObject = ParticlesKindsManagerObject.GetParticleKind(ParticleKindOfSpecies.value().ParticleKindId);
+
+            UnsignedInt NumberOfCopiesWhichThisKindHadBefore = 0;
+
+            for (const auto& ParticleKindSpecialDataSectorObject : ParticleKindObject.ParticleKindSpecialDataSector)
+                NumberOfCopiesWhichThisKindHadBefore += ParticleKindSpecialDataSectorObject.CounterAtStartOfSimulation;
+
+            if (NumberOfCopiesWhichThisKindHadBefore >= NumberOfCopiesWanted)
+                continue;
+
+            if (ParticleKindObject.ParticleKindSpecialDataSector.empty() == true)
+                ParticleKindObject.ParticleKindSpecialDataSector.emplace_back(ParticleKindSpecialData{ -1, "", "", false, ParticlesTypes::Basic, false, NumberOfCopiesWanted });
+            else
+            {
+                ParticleKindObject.ParticleKindSpecialDataSector[0].CounterAtStartOfSimulation = NumberOfCopiesWanted;
+
+                for (UnsignedInt IndexOfSector = 1; IndexOfSector < ParticleKindObject.ParticleKindSpecialDataSector.size(); IndexOfSector++)
+                    ParticleKindObject.ParticleKindSpecialDataSector[IndexOfSector].CounterAtStartOfSimulation = 0;
+            }
+
+            NumberOfKindsWhoseCountWasRaised++;
+
+            LoggersManagerObject.Log(STREAM("BUILDING BLOCKS: the kind " << NameOfSpecies << " had " << NumberOfCopiesWhichThisKindHadBefore << " copies for the whole cell and was raised to " << NumberOfCopiesWanted));
+        }
+
+        LoggersManagerObject.Log(STREAM("BUILDING BLOCKS: kinds whose number of copies was raised = " << NumberOfKindsWhoseCountWasRaised));
+    }
+    CATCH("raising the starting counts of the four nucleotide triphosphates")
+
+    return NumberOfKindsWhoseCountWasRaised;
+}
+
+UnsignedInt CellEngineIllinoisDataCreator::AddStartingCountsForSpeciesWhichAreAskedForByReactionsButHaveNoCopies()
+{
+    UnsignedInt NumberOfKindsWhichWereGivenCopies = 0;
+
+    try
+    {
+        if (CellEngineConfigDataObject.AddStartingCountsForSpeciesMissingFromTheData == false)
+            return 0;
+
+        static const std::vector<std::string> NamesOfSpeciesWhichAreAskedForByReactionsButHaveNoCopies
+        {
+            "JCVISYN3A_0684", "JCVISYN3A_0131", "JCVISYN3A_0729", "JCVISYN3A_0822", "M_DNA_c", "M_pc_c", "M_sm_c"
+        };
+
+        for (const auto& NameOfSpecies : NamesOfSpeciesWhichAreAskedForByReactionsButHaveNoCopies)
+        {
+            const auto ParticleKindOfSpecies = ParticlesKindsManagerObject.GetParticleKindFromStrId(NameOfSpecies);
+
+            if (ParticleKindOfSpecies.has_value() == false)
+            {
+                LoggersManagerObject.Log(STREAM("STARTING COUNTS: the kind " << NameOfSpecies << " is not registered at all, so it was left alone"));
+
+                continue;
+            }
+
+            auto& ParticleKindObject = ParticlesKindsManagerObject.GetParticleKind(ParticleKindOfSpecies.value().ParticleKindId);
+
+            UnsignedInt NumberOfCopiesWhichThisKindAlreadyHas = 0;
+            for (const auto& ParticleKindSpecialDataSectorObject : ParticleKindObject.ParticleKindSpecialDataSector)
+                NumberOfCopiesWhichThisKindAlreadyHas += ParticleKindSpecialDataSectorObject.CounterAtStartOfSimulation;
+
+            if (NumberOfCopiesWhichThisKindAlreadyHas > 0)
+                continue;
+
+            if (ParticleKindObject.ParticleKindSpecialDataSector.empty() == true)
+                ParticleKindObject.ParticleKindSpecialDataSector.emplace_back(ParticleKindSpecialData{ -1, "", "", false, ParticlesTypes::Basic, false, CellEngineConfigDataObject.NumberOfCopiesForSpeciesMissingFromTheData });
+            else
+                ParticleKindObject.ParticleKindSpecialDataSector[0].CounterAtStartOfSimulation = CellEngineConfigDataObject.NumberOfCopiesForSpeciesMissingFromTheData;
+
+            NumberOfKindsWhichWereGivenCopies++;
+
+            LoggersManagerObject.Log(STREAM("STARTING COUNTS: the kind " << NameOfSpecies << " had no copies and was given " << CellEngineConfigDataObject.NumberOfCopiesForSpeciesMissingFromTheData));
+        }
+    }
+    CATCH("adding starting counts for species which are asked for by reactions but have no copies")
+
+    return NumberOfKindsWhichWereGivenCopies;
+}
+
 void CellEngineIllinoisDataCreator::ReadAndParseGenesFile(const string& FileName)
 {
     regex GeneRegexObject(R"(=[\w. ()]+)");
@@ -797,6 +933,8 @@ void CellEngineIllinoisDataCreator::ReadAllIllinoisDataFromFiles()
 
         CheckHowManyParticleDataForGeneratorIsNotInParticleKindsAndAddThem(false);
 
+        RaiseStartingCountsOfTheFourNucleotideTriphosphates();
+
         LoggersManagerObject.Log(STREAM("ALL DATA READ FROM FILE"));
     }
     CATCH("reading all illinois data from file")
@@ -823,15 +961,114 @@ void CellEngineIllinoisDataCreator::ReadGenes()
 // Two kinds of particle have to exist as well, and neither of them comes from the data of Illinois:
 //   RNANucleotide              - a single free nucleotide of RNA, which the polymerase takes as the first nucleotide of the new RNA
 //   ProteinInBuildingProcess   - the protein which is being built, to which the ribosome attaches before it adds amino acids
+// [PROTEASE 2026-12] NEW - THE TWO REACTIONS WHICH BREAK A PROTEIN DOWN INTO SINGLE AMINO ACIDS, ONE AMINO ACID AT A TIME.
+//
+// They are built in the same shape as the two reactions of translation, run the other way round:
+//
+//   181, TAKING HOLD. A protease and a protein stand near one another, one molecule of adenosine triphosphate is used, and the protease writes
+//        down ONE link to that protein. Nothing is eaten yet. From then on the protease remembers WHICH protein it holds, by that protein's
+//        unique number, so the protein may drift anywhere and will still be found.
+//
+//   182, EATING ONE AMINO ACID. The only thing this reaction asks for is a protease which carries exactly one link, to a protein. Each time it
+//        fires, the first three letters are taken off the front of that protein, one free particle of the amino acid those letters stand for is
+//        created beside the protease, and one molecule of adenosine triphosphate is used. When no letters are left the protease lets go.
+//
+// Nothing here reads the NAME of the protein. It reads only the letters written in it, so ANY protein which carries letters can be eaten - in
+// particular exactly those proteins which translation now builds, because translation writes their letters in the same form.
+//
+// The protease is a real particle of this cell: the protease called La, which the data registers as JCVISYN3A_0394 with about five hundred and
+// fifty copies.
+// [THE KIND OF THE PROTEIN BEING BUILT 2026-12] NEW - makes sure that the kind of particle which stands for a protein that is being built is in the
+// register of kinds, and that the setting which names that kind really holds the number under which it stands there. It may be called as many times
+// as one likes: when the kind is already registered it only makes the setting agree. It MUST be called before any reaction which names that kind is
+// added, and before any particle of that kind is created.
+void CellEngineIllinoisDataCreator::MakeSureTheKindOfProteinBeingBuiltIsRegisteredAndTheSettingAgrees()
+{
+    try
+    {
+        // WHAT WAS WRONG, AND WHY IT BROKE THE TRANSLATION IN THE WHOLE CELL IN TWO WAYS AT ONCE.
+        //
+        // AddSingleParticleKind takes the number of the kind BY REFERENCE and raises it by one at the end, because it is made to be called over and
+        // over with one running number. Here the setting itself was handed to it, so the setting was raised as well: the kind was written into the
+        // register under the number 0, while the setting afterwards read 1. From that moment the two did not agree, and:
+        //    the start of a translation created the particle of the new protein under the number 1, which stands for NO registered kind at all, and
+        //    when that particle was later met in the proximity of some reaction the program looked for the reactions of a kind which is not in the
+        //    register and read from an address which is not there, which is the crash seen in the whole cell;
+        //    the reaction which CONTINUES a translation asks for a ribosome holding a particle of the kind written in that same setting, so it asked
+        //    for the number 1 while every real particle of a protein being built carries the number 0, and it could never have matched.
+        //
+        // Now a LOCAL running number is handed over, exactly as the other creator of data does it, and afterwards the setting is made to hold the
+        // number under which the kind REALLY stands in the register, whether it was written here or was there already.
+        if (ParticlesKindsManagerObject.GetParticleKindFromStrId("ProteinInBuildingProcess").has_value() == false)
+        {
+            UniqueIdUInt32Type RunningNumberForTheKindOfProteinInBuildingProcess = CellEngineConfigDataObject.ProteinInBuildingProcessIdentifier;
+
+            ParticlesKindsManagerObject.AddSingleParticleKind(ParticlesTypes::ProteinInBuildingProcess, RunningNumberForTheKindOfProteinInBuildingProcess, "ProteinInBuildingProcess", "ProteinInBuildingProcess", "ProteinInBuildingProcess", -1, 0, "c", 1);
+        }
+
+        if (const auto ParticleKindOfProteinInBuildingProcessAsRegistered = ParticlesKindsManagerObject.GetParticleKindFromStrId("ProteinInBuildingProcess"); ParticleKindOfProteinInBuildingProcessAsRegistered.has_value() == true)
+            CellEngineConfigDataObject.ProteinInBuildingProcessIdentifier = ParticleKindOfProteinInBuildingProcessAsRegistered.value().ParticleKindId;
+
+        LoggersManagerObject.Log(STREAM("THE KIND OF THE PROTEIN BEING BUILT: the setting now holds the number under which the kind really stands in the register = " << CellEngineConfigDataObject.ProteinInBuildingProcessIdentifier));
+
+    }
+    CATCH("making sure the kind of protein being built is registered and the setting agrees")
+}
+
+void CellEngineIllinoisDataCreator::AddChemicalReactionsOfDigestionOfProteinsByProtease()
+{
+    try
+    {
+        MakeSureTheKindOfProteinBeingBuiltIsRegisteredAndTheSettingAgrees();
+
+        const auto ParticleKindOfProtease = ParticlesKindsManagerObject.GetParticleKindFromStrId("JCVISYN3A_0394");
+        const auto ParticleKindOfProteinInBuildingProcess = ParticlesKindsManagerObject.GetParticleKindFromStrId("ProteinInBuildingProcess");
+        const auto ParticleKindOfAdenosineTriphosphate = ParticlesKindsManagerObject.GetParticleKindFromStrId("M_atp_c");
+
+        if (ParticleKindOfProtease.has_value() == false || ParticleKindOfProteinInBuildingProcess.has_value() == false)
+        {
+            LoggersManagerObject.Log(STREAM("DIGESTION OF PROTEINS: the protease or the protein being built is not registered, so no reaction of digestion was added"));
+
+            return;
+        }
+
+        if (ParticleKindOfAdenosineTriphosphate.has_value() == true)
+            ChemicalReactionsManagerObject.AddChemicalReaction(ChemicalReaction(181, "PROTEASE PROTEIN START", "ATP+protease+protein+", { { ParticleKindOfProtease.value().ParticleKindId, 1, "", false }, { ParticleKindOfProteinInBuildingProcess.value().ParticleKindId, 1, "", false }, { ParticleKindOfAdenosineTriphosphate.value().ParticleKindId, 1, "", true } }, { }, &CellEngineChemicalReactionsInSimulationSpace::ProteaseDigestionStartSpecialReactionFunction, "links a protease with the protein which it is going to break down"));
+        else
+            ChemicalReactionsManagerObject.AddChemicalReaction(ChemicalReaction(181, "PROTEASE PROTEIN START", "protease+protein+", { { ParticleKindOfProtease.value().ParticleKindId, 1, "", false }, { ParticleKindOfProteinInBuildingProcess.value().ParticleKindId, 1, "", false } }, { }, &CellEngineChemicalReactionsInSimulationSpace::ProteaseDigestionStartSpecialReactionFunction, "links a protease with the protein which it is going to break down"));
+
+        if (ParticleKindOfAdenosineTriphosphate.has_value() == true)
+            ChemicalReactionsManagerObject.AddChemicalReaction(ChemicalReaction(182, "PROTEASE PROTEIN CONTINUE", "ATP+protease+", { { ParticleKindOfProtease.value().ParticleKindId, 1, "", false, { ParticleKindOfProteinInBuildingProcess.value().ParticleKindId } }, { ParticleKindOfAdenosineTriphosphate.value().ParticleKindId, 1, "", true } }, { }, &CellEngineChemicalReactionsInSimulationSpace::ProteaseDigestionContinueSpecialReactionFunction, "takes one amino acid off the protein which the protease is holding and sets it free"));
+        else
+            ChemicalReactionsManagerObject.AddChemicalReaction(ChemicalReaction(182, "PROTEASE PROTEIN CONTINUE", "protease+", { { ParticleKindOfProtease.value().ParticleKindId, 1, "", false, { ParticleKindOfProteinInBuildingProcess.value().ParticleKindId } } }, { }, &CellEngineChemicalReactionsInSimulationSpace::ProteaseDigestionContinueSpecialReactionFunction, "takes one amino acid off the protein which the protease is holding and sets it free"));
+
+        LoggersManagerObject.Log(STREAM("DIGESTION OF PROTEINS: the two reactions of a protease were added, the protease being the kind " << ParticleKindOfProtease.value().ParticleKindId));
+    }
+    CATCH("adding chemical reactions of digestion of proteins by protease")
+}
+
 void CellEngineIllinoisDataCreator::AddChemicalReactionsOfTranscriptionAndTranslation()
 {
     try
     {
+        // the reaction which continues a translation names the kind of the protein being built, so that kind must be settled before it is added
+        MakeSureTheKindOfProteinBeingBuiltIsRegisteredAndTheSettingAgrees();
+
         if (ParticlesKindsManagerObject.GetParticleKindFromStrId("RNANucleotide").has_value() == false)
             ParticlesKindsManagerObject.AddSingleParticleKind(ParticlesTypes::DNANucleotide, CellEngineConfigDataObject.RNAIdentifier, "RNANucleotide", "RNANucleotide", "rna", -1, 0, "c", 1);
 
         if (ParticlesKindsManagerObject.GetParticleKindFromStrId("ProteinInBuildingProcess").has_value() == false)
             ParticlesKindsManagerObject.AddSingleParticleKind(ParticlesTypes::ProteinInBuildingProcess, CellEngineConfigDataObject.ProteinInBuildingProcessIdentifier, "ProteinInBuildingProcess", "ProteinInBuildingProcess", "ProteinInBuildingProcess", -1, 0, "c", 1);
+
+        // [THE KIND FOR AN UNKNOWN PARTICLE 2026-12] ADDED - this kind is registered only by AddSpecialParticlesKinds, which, like the other
+        // preparations, is called ONLY by the reader of the binary file and never on the path of generating a cell from scratch. A particle of a
+        // kind which is not registered is deadly, because the kind of every particle found near a reaction is looked up in the table of kinds and
+        // the look up is not checked for a miss - it reads whatever lies at the place where the kind would have been.
+        if (ParticlesKindsManagerObject.ParticlesKinds.contains(UnknownParticleKindId) == false)
+        {
+            UniqueIdUInt32Type LocalUnknownParticleKindId = UnknownParticleKindId;
+            ParticlesKindsManagerObject.AddSingleParticleKind(ParticlesTypes::UnknownParticleKind, LocalUnknownParticleKindId, "UnknownParticleKind", "UnknownParticleName", "UnknownParticleFormula", -1, 0, "c", 1);
+        }
 
         const auto ParticleKindOfPolymerase = ParticlesKindsManagerObject.GetParticleKindFromStrId("particle_RNAPolymerase");
         const auto ParticleKindOfRibosome = ParticlesKindsManagerObject.GetParticleKindFromStrId("particle_RIBOSOME");
@@ -852,19 +1089,66 @@ void CellEngineIllinoisDataCreator::AddChemicalReactionsOfTranscriptionAndTransl
         // needed for the comparison itself.
         const std::string SequenceOfBox10OfPromoter = "TANAAT";
 
+        // [AD 4 2026-12] THE SECOND SIGNATURE: the box at minus thirty five. The table of operons has no column for it at all, so its letters are
+        // the consensus of that box, with N where the letter varies between promoters. The beginning of this box lies about twenty three letters
+        // before the beginning of the box at minus ten (six letters of the box itself and seventeen between the two boxes), and because that
+        // distance differs from promoter to promoter the test is allowed to look three letters nearer and three letters further.
+        const std::string SequenceOfBox35OfPromoter = CellEngineConfigDataObject.SequenceOfBox35OfPromoter;
+
         // TRANSCRIPTION, START. The polymerase must stand by a stretch of DNA whose letters are the hexamer of the promoter, AND the
         // position of that stretch must be in the table of promoters, which is what CheckIfThisIsPromoter tests.
-        ChemicalReactionsManagerObject.AddChemicalReaction(ChemicalReaction(151, "POLYMERASE RNA START SEQ", "DNA+RNA+rnapol+", { { ParticleKindOfPolymerase.value().ParticleKindId, 1, "", false }, { CellEngineConfigDataObject.DNAIdentifier, 1, SequenceOfBox10OfPromoter, false, &CheckIfThisIsPromoter }, { CellEngineConfigDataObject.DNAIdentifier, 0, RNAStartSequence, false } }, {}, &CellEngineChemicalReactionsInSimulationSpace::PolymeraseRNATranscriptionFullStartSpecialReactionFunction, "links rna polymerase particle with DNA when found sequence and joins first nucleotide"));
+        ChemicalReactionsManagerObject.AddChemicalReaction(ChemicalReaction(151, "POLYMERASE RNA START SEQ", "DNA+RNA+rnapol+", { { ParticleKindOfPolymerase.value().ParticleKindId, 1, "", false }, { CellEngineConfigDataObject.DNAIdentifier, 1, SequenceOfBox10OfPromoter, false, CellEngineConfigDataObject.RecognizePromotersByBothBoxes == true ? SequenceOfBox35OfPromoter : std::string(), CellEngineConfigDataObject.NumberOfLettersFromStartOfBox35ToStartOfBox10, CellEngineConfigDataObject.NumberOfLettersTheDistanceBetweenBoxesMayDifferBy, &CheckIfThisIsPromoter }, { CellEngineConfigDataObject.DNAIdentifier, 0, RNAStartSequence, false } }, {}, &CellEngineChemicalReactionsInSimulationSpace::PolymeraseRNATranscriptionFullStartSpecialReactionFunction, "links rna polymerase particle with DNA when found sequence and joins first nucleotide"));
 
         // TRANSCRIPTION, ONE STEP FURTHER. Adds one nucleotide to the RNA and gives back one molecule of pyrophosphate, and stops when the
         // letters read forward from the DNA are the stem of a terminator.
         if (ParticleKindOfPyrophosphate.has_value() == true)
             ChemicalReactionsManagerObject.AddChemicalReaction(ChemicalReaction(152, "POLYMERASE RNA CONTINUE", "DNA+rnapol+", { { ParticleKindOfPolymerase.value().ParticleKindId, 1, "", false, { CellEngineConfigDataObject.RNAIdentifier, CellEngineConfigDataObject.DNAIdentifier } } }, { { ParticleKindOfPyrophosphate.value().ParticleKindId, 1, "", false } }, &CellEngineChemicalReactionsInSimulationSpace::PolymeraseRNATranscriptionContinueEndedByHairpinSpecialReactionFunction, "links new nucleotide that fits nucleotide in DNA if free nucleotides are found in proximity"));
 
-        // TRANSLATION, START. The ribosome attaches to the protein being built and to an RNA whose beginning is the starting sequence, and
-        // one molecule of guanosine triphosphate is used up.
+        // TRANSLATION, START. The ribosome attaches to an RNA whose beginning is the starting sequence, creates the protein which is to be
+        // built, and one molecule of guanosine triphosphate is used up.
+        //
+        // [PROTEIN CREATED AT START OF TRANSLATION 2026-12] CHANGED - two things in the list of the ingredients.
+        //
+        // FIRST, the protein which is being built is NO LONGER an ingredient. It used to be asked for as a ready particle which had to be put
+        // into the cytoplasm beforehand in a chosen number; it is now CREATED by the reaction itself, out of the first amino acid brought by a
+        // charged transfer RNA, which is what the author decided. The kind still has to be registered, because the new particle is of that
+        // kind, which is why the condition below is unchanged.
+        //
+        // SECOND, the RNA which is to be read is asked for with a count of ONE and not of ZERO. A count of zero means only "the letters of this
+        // particle must fit", and the test of a reaction is written so that a count of zero is satisfied by anything, so the RNA was never
+        // really chosen and was never handed to the function of the reaction - the function had nothing to read the codons from. With a count
+        // of one the RNA is really chosen and arrives in NucleotidesIndexesChosenForReaction, in the same way as the DNA of a promoter arrives
+        // at the start of a transcription.
+        //
+        // THIRD, the kind asked for is the kind of RNA and not the kind of DNA. A translation reads a MESSENGER RNA, and the particle which a
+        // transcription builds is of the kind RNANucleotide, whose identifier is RNAIdentifier. Asking for DNAIdentifier here also disagreed
+        // with the reaction which continues the translation, number 172, which asks the ribosome for exactly two links of the kinds
+        // ProteinInBuildingProcess and RNA - so even a translation which had started could never have been continued, because the second link
+        // would have been of the wrong kind and the test of the ingredients of 172 compares those kinds one by one.
+        //
+        // FOURTH, the sequence asked of that RNA is "ANY" and not the sequence of the start of translation. The test of the ingredients reads
+        // the letters of a nucleic acid by WALKING THE CHAIN with Next, one letter for every particle of the chain. An RNA held in one single
+        // particle, which is how the simulation keeps it, has no chain to walk, so that test read one single letter and could never match a
+        // sequence of eight letters, and the reaction could never be chosen at all. Asking for "ANY" means only that an RNA has to be near the
+        // ribosome; WHICH RNA is then settled inside the reaction itself, which takes the one that the gathering of the particles in the
+        // proximity has already picked out as beginning with the sequence of the start of translation.
+        // [TRANSLATION BEGINS AS IT DOES IN NATURE 2026-12] the initiator transfer RNA is asked for as an ingredient, and taken away, because
+        // it is what carries in the first amino acid of every protein. It is added only when the data really holds that kind and only when the
+        // setting asks for it, so a cell whose data lacks it still begins translations as before.
+        const auto ParticleKindOfInitiatorTransferRNA = ParticlesKindsManagerObject.GetParticleKindFromStrId(CellEngineConfigDataObject.NameOfInitiatorTransferRNA);
+        const bool TheInitiatorTransferRNAIsAskedFor = CellEngineConfigDataObject.RequireInitiatorTransferRNAForStartOfTranslation == true && ParticleKindOfInitiatorTransferRNA.has_value() == true;
+
         if (ParticleKindOfProteinInBuildingProcess.has_value() == true && ParticleKindOfGuanosineTriphosphate.has_value() == true)
-            ChemicalReactionsManagerObject.AddChemicalReaction(ChemicalReaction(171, "RIBOSOME RNA START SEQ", "GTP+R70S+RNA+", { { ParticleKindOfRibosome.value().ParticleKindId, 1, "", false }, { ParticleKindOfProteinInBuildingProcess.value().ParticleKindId, 1, "", false }, { CellEngineConfigDataObject.DNAIdentifier, 0, RNAStartSequence, false }, { ParticleKindOfGuanosineTriphosphate.value().ParticleKindId, 1, "", true } }, { }, &CellEngineChemicalReactionsInSimulationSpace::RibosomeTranslationStartSpecialReactionFunction, "links ribosome particle with RNA when found sequence and joins first nucleotide"));
+        {
+            std::vector<ParticleKindForChemicalReaction> IngredientsOfTheStartOfTranslation{ { ParticleKindOfRibosome.value().ParticleKindId, 1, "", false }, { CellEngineConfigDataObject.RNAIdentifier, 1, "ANY", false }, { ParticleKindOfGuanosineTriphosphate.value().ParticleKindId, 1, "", true } };
+
+            if (TheInitiatorTransferRNAIsAskedFor == true)
+                IngredientsOfTheStartOfTranslation.emplace_back(ParticleKindForChemicalReaction{ ParticleKindOfInitiatorTransferRNA.value().ParticleKindId, 1, "", true });
+
+            LoggersManagerObject.Log(STREAM("THE START OF TRANSLATION ASKS FOR THE INITIATOR TRANSFER RNA = " << (TheInitiatorTransferRNAIsAskedFor ? CellEngineConfigDataObject.NameOfInitiatorTransferRNA : std::string("NO"))));
+
+            ChemicalReactionsManagerObject.AddChemicalReaction(ChemicalReaction(171, "RIBOSOME RNA START SEQ", "GTP+R70S+RNA+", IngredientsOfTheStartOfTranslation, { }, &CellEngineChemicalReactionsInSimulationSpace::RibosomeTranslationStartSpecialReactionFunction, "links ribosome particle with RNA when found sequence and joins first nucleotide"));
+        }
 
         // TRANSLATION, ONE STEP FURTHER. Adds one amino acid to the protein and gives back the transfer RNA which carried it.
         if (ParticleKindOfTransferRNAOfLeucine.has_value() == true)

@@ -253,7 +253,7 @@ bool CellEngineChromosomeChainGenerator::IsSegmentTooCloseToTheChain(const Chrom
 
         const ChromosomeBeadPosition PositionOfSample = { PositionOfStart.X + FractionAlongSegment * (PositionOfEnd.X - PositionOfStart.X), PositionOfStart.Y + FractionAlongSegment * (PositionOfEnd.Y - PositionOfStart.Y), PositionOfStart.Z + FractionAlongSegment * (PositionOfEnd.Z - PositionOfStart.Z) };
 
-        if (GetNumberOfPositionsTooCloseToPosition(PositionOfSample, 2.0 * Parameters.BeadRadiusInNm, TagToIgnore1, TagToIgnore2, TagToIgnore3) > 0)
+        if (GetNumberOfPositionsTooCloseToPosition(PositionOfSample, 2.0 * Parameters.BeadRadiusInNm + Parameters.ExtraClearanceFromTheChainInNm, TagToIgnore1, TagToIgnore2, TagToIgnore3) > 0)
             return true;
     }
 
@@ -299,7 +299,9 @@ UnsignedInt CellEngineChromosomeChainGenerator::SplitSegmentsKeepingTheirLength(
     const UnsignedInt NumberOfBeadsBeforeSplit = Beads.size();
     const UnsignedInt NumberOfSegmentsWhichWillBeTried = (NumberOfSegmentsToSplit == 0 ? NumberOfBeadsBeforeSplit : std::min(NumberOfSegmentsToSplit, NumberOfBeadsBeforeSplit));
 
-    const double MarginOfAvoidance = Parameters.BeadRadiusInNm;
+    // [AD 3 2026-12] the axis of the chain keeps this far from the surface of a ribosome. It must be at least the radius of the helix wound
+    // around the axis, or a nucleotide of that helix lands inside the ribosome and cannot be placed at all.
+    const double MarginOfAvoidance = Parameters.MarginOfAvoidanceOfObstaclesInNm > 0.0 ? Parameters.MarginOfAvoidanceOfObstaclesInNm : Parameters.BeadRadiusInNm;
     const double StepOfSampling = Parameters.BeadRadiusInNm;
 
     BuildHashGridOverPointsSampledAlongChain(2.0 * Parameters.BeadRadiusInNm, StepOfSampling);

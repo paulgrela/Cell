@@ -1,4 +1,5 @@
 
+#include <numbers>
 #include "CellEngineVoxelSimulationSpace.h"
 #include "CellEngineChemicalReactionsManager.h"
 #include "CellEngineDataBuilderForVoxelSimulationSpace.h"
@@ -195,6 +196,182 @@ bool CellEngineVoxelSimulationSpace::MoveLinkedGroupOfParticlesByVectorInsideAll
 
 // [VOXEL THREADS 2026-12] NEW: fills the containers of "particles found in proximity" (as FindParticlesInProximityOfSimulationSpaceForSelectedSpace does)
 // from a given list of particles of a sector, and sets the bounds of the sector for placing products of the reaction.
+// only for a test: says how many blocks there are and how many particles each of them holds just now
+std::string CellEngineVoxelSimulationSpace::GetWhereTheParticlesAreForTest()
+{
+    std::string Answer;
+
+    const VoxelSpaceBlocksStateForThreads* const StateOfBlocks = PointerToTheStateOfVoxelSpaceBlocksForReactionsWithLinks != nullptr ? static_cast<const VoxelSpaceBlocksStateForThreads*>(PointerToTheStateOfVoxelSpaceBlocksForReactionsWithLinks) : GetStateOfVoxelSpaceBlocksForReactionsWithLinks();
+
+    if (StateOfBlocks == nullptr)
+        return "there is no state of blocks at all";
+
+    UnsignedInt NumberOfParticlesInAllBlocks = 0;
+
+    for (const auto& Block : StateOfBlocks->Blocks)
+        NumberOfParticlesInAllBlocks += Block.Particles.size();
+
+    Answer = "blocks = " + std::to_string(StateOfBlocks->Blocks.size()) + " , particles in all the blocks together = " + std::to_string(NumberOfParticlesInAllBlocks)
+           + " , particles kept aside without voxels = " + std::to_string(StateOfBlocks->ParticlesWithoutVoxels.size())
+           + " , in the container of this object = " + std::to_string(GetParticles().size())
+           + " , particles are in blocks now = " + (StateOfBlocks->ParticlesAreInBlocks ? "YES" : "NO");
+
+    return Answer;
+}
+
+// [THE SERIAL PHASE READS EVERY BLOCK 2026-12] NEW - finds the particle of this unique id for a reaction which has to reach a particle linked to
+// it, looking in EVERY block of the space while the serial phase is running.
+//
+// WHY THIS IS NEEDED, from the beginning. Every particle of the cell is handed out to exactly ONE block, chosen by where its centre lies, and a
+// thread working on a block can see only the particles of that block. A link very often leads to a particle lying somewhere else - a polymerase
+// standing on the chromosome is exactly that, because the chromosome winds through the whole cell and its nucleotides are spread over every
+// block. So the particle was simply not there to be found, the reaction was judged impossible, and no transcription could ever add a letter.
+// Measured before this: of 599 tests of the ingredients, 593 were refused ONLY because a linked particle could not be found.
+//
+// WHY IT IS SAFE HERE AND NOWHERE ELSE. During the serial phase every other worker thread waits in the barrier - the code of that phase says so
+// of its own exclusive region - so nothing anywhere is being changed by anybody else and any container may be read. Outside that phase this must
+// not be done, and an earlier attempt to do it at any time stopped the program at once. The flag says which case we are in.
+//
+// WHY NOTHING HAS TO BE MOVED. The particle is given back exactly where it lies; it is not carried into this thread's container. The order of the
+// stages of a step is: phases of blocks, then the serial phase, then migration pass one. So if this reaction moves a particle far enough for its
+// centre to leave its block, the migration which runs immediately afterwards notices that by itself and hands the particle over properly, with
+// the sorted outboxes which keep the result the same whatever the number of threads. Nothing about migration has to be written here.
+Particle* CellEngineVoxelSimulationSpace::FindParticleForReactionWithLinks(const UniqueIdUInt64Type ParticleUniqueId)
+{
+    COUNT_FOR_DIAGNOSIS(NumberOfTimesTheSearchOfEveryBlockWasEntered++;)
+    if (Particle* const ParticleFoundInTheContainerOfThisThread = FindParticleFromUniqueId(ParticleUniqueId); ParticleFoundInTheContainerOfThisThread != nullptr)
+        return ParticleFoundInTheContainerOfThisThread;
+
+    VoxelSpaceBlocksStateForThreads* const StateOfBlocks = PointerToTheStateOfVoxelSpaceBlocksForReactionsWithLinks != nullptr ? static_cast<VoxelSpaceBlocksStateForThreads*>(PointerToTheStateOfVoxelSpaceBlocksForReactionsWithLinks) : GetStateOfVoxelSpaceBlocksForReactionsWithLinks();
+
+    if (ItIsTheSerialPhaseOfVoxelSpaceBlocksNow == false || StateOfBlocks == nullptr)
+        return nullptr;
+
+    COUNT_FOR_DIAGNOSIS(NumberOfTimesTheSearchOfEveryBlockReallyLookedInTheBlocks++;)
+    for (auto& Block : StateOfBlocks->Blocks)
+    {
+        const auto ParticleIterator = Block.Particles.find(ParticleUniqueId);
+
+        if (ParticleIterator != Block.Particles.end() && ParticleIterator->second.ParticleUniqueId == ParticleUniqueId)
+        {
+            COUNT_FOR_DIAGNOSIS(NumberOfLinkedParticlesFoundInAnotherBlock++;)
+            return &ParticleIterator->second;
+        }
+    }
+
+    // a particle which was put aside because it has no voxels at all is kept apart from the blocks
+    for (auto& NodeOfParticleWithoutVoxels : StateOfBlocks->ParticlesWithoutVoxels)
+        if (NodeOfParticleWithoutVoxels.empty() == false && NodeOfParticleWithoutVoxels.key() == ParticleUniqueId)
+        {
+            COUNT_FOR_DIAGNOSIS(NumberOfLinkedParticlesFoundInAnotherBlock++;)
+            return &NodeOfParticleWithoutVoxels.mapped();
+        }
+
+    return nullptr;
+}
+
+// [WHAT TOUCHES A BIG PARTICLE 2026-12] NEW - the radius of a particle in voxels, worked out from how many voxels it fills.
+//
+// A ball of radius R holds about four thirds of pi times R to the third power voxels, so the radius is the cube root of three quarters of the
+// number of voxels divided by pi. This costs one cube root and saves looking the kind of the particle up in the table of kinds.
+UnsignedInt CellEngineVoxelSimulationSpace::GetRadiusInVoxelsOfParticleFromNumberOfItsVoxels(const std::size_t NumberOfVoxelsOfParticle)
+{
+    // [THE RADIUS OF A PARTICLE 2026-12] the formula itself now lives in one single place, so that this and the place where the protein is born
+    // can never disagree about how wide a particle is
+    return CellEngineUseful::GetRadiusInVoxelsOfParticleFromNumberOfItsVoxels(NumberOfVoxelsOfParticle);
+}
+
+// [WHAT TOUCHES A BIG PARTICLE 2026-12] NEW - adds the particles which really touch the big particles of this sector.
+//
+// HOW IT WORKS, STEP BY STEP.
+//   1. Every particle of this sector is looked at, and the ones which are small are passed over at once - a small particle is well served by the
+//      sector it lies in, and the great majority of particles are small, so almost nothing is done here in the ordinary case.
+//   2. For a big particle, its radius is worked out from the number of voxels it fills, and the voxels which form a SHELL around it are read -
+//      those whose distance from its centre lies between its own radius and its radius plus the reach.
+//   3. Every number found written in such a voxel is another particle standing against the surface of this one. Those are added to the particles
+//      which may react here.
+//   4. A particle whose centre lies outside the piece of space this worker thread is allowed to write into is NOT added, because a reaction with
+//      it would try to write where this thread must not write.
+//
+// The voxels themselves are the map of who is where, so no list has to be searched: the shell is simply read out of the space.
+UnsignedInt CellEngineVoxelSimulationSpace::AddParticlesWhichTouchBigParticlesOfSectorToProximity(const std::vector<UniqueIdUInt64Type>& ParticlesInSector)
+{
+    UnsignedInt NumberOfParticlesAdded = 0;
+
+    try
+    {
+        const SignedInt ReachAroundBigParticle = static_cast<SignedInt>(CellEngineConfigDataObject.ReachInVoxelsAroundBigParticleForProximity);
+        const UnsignedInt SmallestRadiusCountedAsBig = CellEngineConfigDataObject.SmallestRadiusInVoxelsOfParticleCountedAsBig;
+        const SignedInt SizeOfSpace = static_cast<SignedInt>(CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension);
+
+        const SimulationSpaceSectorBounds BoundsOfAllowedRegion = GetBoundsForThreadSector();
+
+        for (const auto ParticleUniqueIdOfBigParticle : ParticlesInSector)
+        {
+            const Particle* const ParticleOfBig = FindParticleFromUniqueId(ParticleUniqueIdOfBigParticle);
+
+            if (ParticleOfBig == nullptr || ParticleOfBig->ListOfVoxels.empty() == true)
+                continue;
+
+            const UnsignedInt RadiusOfBigParticle = GetRadiusInVoxelsOfParticleFromNumberOfItsVoxels(ParticleOfBig->ListOfVoxels.size());
+
+            if (RadiusOfBigParticle < SmallestRadiusCountedAsBig)
+                continue;
+
+            COUNT_FOR_DIAGNOSIS(NumberOfBigParticlesExaminedForTouching++;)
+            const SignedInt CenterX = static_cast<SignedInt>(ParticleOfBig->Center.X);
+            const SignedInt CenterY = static_cast<SignedInt>(ParticleOfBig->Center.Y);
+            const SignedInt CenterZ = static_cast<SignedInt>(ParticleOfBig->Center.Z);
+
+            const SignedInt OuterDistance = static_cast<SignedInt>(RadiusOfBigParticle) + ReachAroundBigParticle;
+            const SignedInt InnerDistanceSquared = (static_cast<SignedInt>(RadiusOfBigParticle) - 1) * (static_cast<SignedInt>(RadiusOfBigParticle) - 1);
+            const SignedInt OuterDistanceSquared = OuterDistance * OuterDistance;
+
+            for (SignedInt OffsetZ = -OuterDistance; OffsetZ <= OuterDistance; OffsetZ++)
+                for (SignedInt OffsetY = -OuterDistance; OffsetY <= OuterDistance; OffsetY++)
+                    for (SignedInt OffsetX = -OuterDistance; OffsetX <= OuterDistance; OffsetX++)
+                    {
+                        const SignedInt DistanceSquared = OffsetX * OffsetX + OffsetY * OffsetY + OffsetZ * OffsetZ;
+
+                        if (DistanceSquared < InnerDistanceSquared || DistanceSquared > OuterDistanceSquared)
+                            continue;
+
+                        const SignedInt PosX = CenterX + OffsetX, PosY = CenterY + OffsetY, PosZ = CenterZ + OffsetZ;
+
+                        if (PosX < 0 || PosY < 0 || PosZ < 0 || PosX >= SizeOfSpace || PosY >= SizeOfSpace || PosZ >= SizeOfSpace)
+                            continue;
+
+                        const auto ParticleUniqueIdFoundInVoxel = GetSpaceVoxel(static_cast<UnsignedInt>(PosX), static_cast<UnsignedInt>(PosY), static_cast<UnsignedInt>(PosZ));
+
+                        if (ParticleUniqueIdFoundInVoxel == GetZeroSimulationSpaceVoxel() || ParticleUniqueIdFoundInVoxel == ParticleUniqueIdOfBigParticle)
+                            continue;
+
+                        if (FoundParticlesUniqueIdsInVoxelSpaceBlockSector.contains(ParticleUniqueIdFoundInVoxel) == true)
+                            continue;
+
+                        const Particle* const ParticleFound = FindParticleFromUniqueId(ParticleUniqueIdFoundInVoxel);
+
+                        if (ParticleFound == nullptr)
+                            continue;
+
+                        // a particle whose centre lies outside the region this thread may write into is left alone
+                        if (ParticleFound->Center.X < BoundsOfAllowedRegion.StartXPos || ParticleFound->Center.X >= BoundsOfAllowedRegion.StartXPos + BoundsOfAllowedRegion.SizeX
+                         || ParticleFound->Center.Y < BoundsOfAllowedRegion.StartYPos || ParticleFound->Center.Y >= BoundsOfAllowedRegion.StartYPos + BoundsOfAllowedRegion.SizeY
+                         || ParticleFound->Center.Z < BoundsOfAllowedRegion.StartZPos || ParticleFound->Center.Z >= BoundsOfAllowedRegion.StartZPos + BoundsOfAllowedRegion.SizeZ)
+                            continue;
+
+                        SaveParticleFoundInProximity(ParticleUniqueIdFoundInVoxel, FoundParticlesUniqueIdsInVoxelSpaceBlockSector, true);
+
+                        NumberOfParticlesAdded++;
+                        COUNT_FOR_DIAGNOSIS(NumberOfParticlesAddedBecauseTheyTouchABigParticle++;)
+                    }
+        }
+    }
+    CATCH("adding particles which touch big particles of sector to proximity")
+
+    return NumberOfParticlesAdded;
+}
+
 void CellEngineVoxelSimulationSpace::SetParticlesFoundInProximityForVoxelSpaceBlockSector(const std::vector<UniqueIdUInt64Type>& ParticlesInSector, const SimulationSpaceSectorBounds& SectorBounds)
 {
     try
@@ -206,6 +383,12 @@ void CellEngineVoxelSimulationSpace::SetParticlesFoundInProximityForVoxelSpaceBl
         FoundParticlesUniqueIdsInVoxelSpaceBlockSector.clear();
         for (const auto ParticleUniqueId : ParticlesInSector)
             SaveParticleFoundInProximity(ParticleUniqueId, FoundParticlesUniqueIdsInVoxelSpaceBlockSector, true);
+
+        // [WHAT TOUCHES A BIG PARTICLE 2026-12] ADDED - beside the particles which happen to lie in this sector, the particles which really TOUCH
+        // the big particles of this sector are added as well. See the note at the setting in the configuration for why a sector alone is not
+        // enough for a particle which is wider than a sector.
+        if (CellEngineConfigDataObject.AddParticlesWhichTouchBigParticlesToProximity == true)
+            AddParticlesWhichTouchBigParticlesOfSectorToProximity(ParticlesInSector);
 
         ActualSimulationSpaceSectorBoundsObject = SectorBounds;
     }
@@ -251,6 +434,11 @@ ResultOfReactionInVoxelSpaceBlockSector CellEngineVoxelSimulationSpace::Generate
         if (ParticlesInSector.empty() == true)
             return ResultOfReactionInVoxelSpaceBlockSector::NoReactionPossible;
 
+        // [A LINK MUST BE FOUND IN THE SERIAL PHASE 2026-12] ADDED - at the level of the serial phase the whole space is the exclusive region of
+        // the one thread which is working and no other thread is changing anything, so a reaction may look for a particle linked to it in the
+        // main container of the whole space. At every lower level it may not. The LEVEL is what gives that guarantee, so the flag is set from it.
+        ItIsTheSerialPhaseOfVoxelSpaceBlocksNow = (CurrentLevel >= VoxelSpaceBlocksLevelOfSerialPhase);
+
         SetParticlesFoundInProximityForVoxelSpaceBlockSector(ParticlesInSector, SectorBounds);
 
         // the same choice as in FindAndExecuteRandomReactionProper, but the chosen reaction may be deferred to a level with a larger exclusive region
@@ -288,6 +476,10 @@ ResultOfReactionInVoxelSpaceBlockSector CellEngineVoxelSimulationSpace::Generate
 // [VOXEL THREADS 2026-12] NEW: executes a reaction chosen before (deferred from a former level) with the current particles of the sector.
 bool CellEngineVoxelSimulationSpace::ExecuteChosenReactionForVoxelSpaceBlockSector(const std::vector<UniqueIdUInt64Type>& ParticlesInSector, const SimulationSpaceSectorBounds& SectorBounds, const UnsignedInt ReactionIdNum)
 {
+    // [A LINK MUST BE FOUND IN THE SERIAL PHASE 2026-12] ADDED - a reaction which was deferred and is being executed now is executed by the one
+    // thread of the serial phase, so the same permission holds here. See the note in the function above.
+    ItIsTheSerialPhaseOfVoxelSpaceBlocksNow = true;
+
     try
     {
         if (ParticlesInSector.empty() == true)
@@ -358,6 +550,49 @@ void CellEngineVoxelSimulationSpace::ClearVoxelSpaceAndParticles()
         ClearWholeVoxelSpace();
     }
     CATCH("clearing voxel space and particles")
+}
+
+// [PROTEIN CREATED AT START OF TRANSLATION 2026-12] NEW - creates ONE new particle of the chosen kind at the chosen place in the VOXEL space.
+//
+// It keeps to the same rule as every other write of a worker of a block: the place is first tested against the region which this worker is
+// allowed to touch, and only a place INSIDE that region is written. A place outside it is refused and counted in exactly the same counter as
+// every other refused write, so a particle created by a reaction can never reach into the block of another thread.
+//
+// Gives back the unique number of the new particle, or zero when the place lies outside the allowed region, outside the space, or is taken.
+UniqueIdUInt64Type CellEngineVoxelSimulationSpace::AddNewSingleParticleOfChosenKindAtChosenCenterInSimulationSpace(const UniqueIdUInt32Type ParticleKindIdOfNewParticle, const vector3_Real32& CenterOfNewParticle)
+{
+    try
+    {
+        const UnsignedInt PosX = static_cast<UnsignedInt>(CenterOfNewParticle.X);
+        const UnsignedInt PosY = static_cast<UnsignedInt>(CenterOfNewParticle.Y);
+        const UnsignedInt PosZ = static_cast<UnsignedInt>(CenterOfNewParticle.Z);
+
+        if (PosX >= CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension || PosY >= CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension || PosZ >= CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension)
+            return 0;
+
+        if (const SimulationSpaceSectorBounds BoundsOfAllowedRegion = GetBoundsForThreadSector(); !(static_cast<RealType>(PosX) >= BoundsOfAllowedRegion.StartXPos && static_cast<RealType>(PosX) < BoundsOfAllowedRegion.StartXPos + BoundsOfAllowedRegion.SizeX && static_cast<RealType>(PosY) >= BoundsOfAllowedRegion.StartYPos && static_cast<RealType>(PosY) < BoundsOfAllowedRegion.StartYPos + BoundsOfAllowedRegion.SizeY && static_cast<RealType>(PosZ) >= BoundsOfAllowedRegion.StartZPos && static_cast<RealType>(PosZ) < BoundsOfAllowedRegion.StartZPos + BoundsOfAllowedRegion.SizeZ))
+        {
+            NumberOfWritesRefusedOutsideAllowedRegionInThread++;
+
+            return 0;
+        }
+
+        if (GetSpaceVoxel(PosX, PosY, PosZ) != GetZeroSimulationSpaceVoxel())
+            return 0;
+
+        const UniqueIdUInt64Type ParticleUniqueIdOfNewParticle = AddNewParticle(Particle(GetNewFreeParticleUniqueId(), ParticleKindIdOfNewParticle, 0, -1, 0, 0, CellEngineUseful::GetVector3FormVMathVec3ForColor(CellEngineColorsObject.GetRandomColor())));
+
+        Particle& ParticleOfNewKind = GetParticleFromUniqueId(ParticleUniqueIdOfNewParticle);
+
+        SetValueToVoxelsForCuboidSelectedSpace(&ParticleOfNewKind.ListOfVoxels, ParticleUniqueIdOfNewParticle, PosX, PosY, PosZ, 1, 1, 1, 1, 1, 1);
+
+        ParticleOfNewKind.Center = vector3_Real32{ static_cast<RealType>(PosX), static_cast<RealType>(PosY), static_cast<RealType>(PosZ) };
+
+        return ParticleUniqueIdOfNewParticle;
+    }
+    CATCH("adding new single particle of chosen kind at chosen center in voxel simulation space")
+
+    return 0;
 }
 
 SimulationSpaceSectorBounds CellEngineVoxelSimulationSpace::GetBoundsForThreadSector()

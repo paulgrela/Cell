@@ -32,6 +32,13 @@ public:
     void ReadNewChemicalReactionsFromFiles();
     // [TRANSCRIPTION AND TRANSLATION 2026-12] NEW: the four special reactions, registered beside the reactions of the data of Illinois
     static void AddChemicalReactionsOfTranscriptionAndTranslation();
+    // [MISSING STARTING COUNTS 2026-12] NEW: gives a starting number of copies to those kinds of particles which some reaction asks for as an
+    // ingredient but which the data leaves with no copies at all. Gives back how many kinds were given copies.
+    static UnsignedInt AddStartingCountsForSpeciesWhichAreAskedForByReactionsButHaveNoCopies();
+    static UnsignedInt RaiseStartingCountsOfTheFourNucleotideTriphosphates();
+    // [PROTEASE 2026-12] NEW: the two reactions which break a protein down into single amino acids, one at a time
+    static void MakeSureTheKindOfProteinBeingBuiltIsRegisteredAndTheSettingAgrees();
+    static void AddChemicalReactionsOfDigestionOfProteinsByProtease();
     static void ReadReactionsFromJSONFile(const std::string& FileName, bool ReadFromFile);
     void ReadReactionsFromXMLFile(const std::string& FileName);
     void ReadNewReactionsFromXMLFile(const std::string& FileName);

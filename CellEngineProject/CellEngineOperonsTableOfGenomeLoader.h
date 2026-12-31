@@ -118,6 +118,11 @@ public:
     static bool FindSequenceOfBox10NearPositionInGenome(const std::string& GenomeSequence, const std::string& SequenceOfBox10, UnsignedInt PositionStated, UnsignedInt MaximalDistanceToSearch, UnsignedInt& PositionFound);
     static bool FindHairpinOfTerminatorNearPositionInGenome(const std::string& GenomeSequence, UnsignedInt PositionStated, UnsignedInt LengthOfStem, UnsignedInt LengthOfLoop, UnsignedInt MaximalDistanceToSearch, UnsignedInt& PositionOfStemFound, std::string& LeftStemFound, std::string& RightStemFound);
     [[nodiscard]] std::vector<std::string> GetLocusTagsOfGenesNotCoveredByTable(const std::vector<std::string>& LocusTagsOfAllGenes) const;
+    // [LONGER SIGNATURE OF A PROMOTER 2026-12] NEW: cuts the signature of a promoter out of the genome around the verified position of its box
+    [[nodiscard]] static std::string GetSignatureOfPromoterFromGenome(const std::string& GenomeSequence, UnsignedInt PositionOfBox10, UnsignedInt& PositionOfBox10InsideSignature);
+    // [LONGER SIGNATURE OF A PROMOTER 2026-12] NEW: every place in the genome where this signature stands, on either strand, given back as the
+    // positions of the six letter box inside each of them
+    [[nodiscard]] static std::vector<UnsignedInt> FindEveryPlaceOfSignatureOfPromoterInGenome(const std::string& GenomeSequence, const std::string& SignatureOfPromoter, UnsignedInt PositionOfBox10InsideSignature);
 public:
     [[nodiscard]] const std::vector<OperonOfGenomeFromTable>& GetOperons() const { return Operons; }
     [[nodiscard]] const StatisticsOfOperonsTableOfGenome& GetStatistics() const { return Statistics; }

@@ -1225,7 +1225,8 @@ public:
                 ImGui::Combo(" Type Of Generation Of Complexes Of Proteins", &TypeOfGenerationOfComplexesOfProteinsComboBoxItemsIndex, TypeOfGenerationOfComplexesOfProteinsComboBoxItems, IM_ARRAYSIZE(TypeOfGenerationOfComplexesOfProteinsComboBoxItems));
                 CellEngineConfigDataObject.TypeOfGenerationOfComplexesOfProteins = static_cast<CellEngineConfigData::TypesOfGenerationOfComplexesOfProteins>(TypeOfGenerationOfComplexesOfProteinsComboBoxItemsIndex);
 
-                ImGui::TextUnformatted(AlignString("FILE READ BY \"READ NEW CHEMICAL REACTIONS FROM FILES\": " + CellEngineIllinoisDataCreator::GetNameOfFileOfReactionsForCurrentTypeOfSpace(), StringLength).c_str());
+                //ImGui::TextUnformatted(AlignString("FILE READ BY \"READ NEW CHEMICAL REACTIONS FROM FILES\": " + CellEngineIllinoisDataCreator::GetNameOfFileOfReactionsForCurrentTypeOfSpace(), StringLength).c_str());
+                ImGui::TextUnformatted(AlignString("FILE READ BY READ NEW CHEMICAL REACTIONS FROM FILES: " + CellEngineIllinoisDataCreator::GetNameOfFileOfReactionsForCurrentTypeOfSpace(), StringLength).c_str());
 
                 // [TRANSPORT 2026-12] ADDED - where a reaction that crosses the membrane may happen. Tested after the particles of the
                 // reaction have been chosen, so GetAllPossibleReactionsFromParticlesInProximity is untouched.

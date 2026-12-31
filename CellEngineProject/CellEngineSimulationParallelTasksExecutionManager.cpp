@@ -3381,6 +3381,12 @@ void CellEngineSimulationParallelTasksExecutionManager::ProcessSerialPhaseOfVoxe
     // all other threads wait in the barrier, so here the whole space is the exclusive region
     const SimulationSpaceSectorBounds AllowedRegion = GetWholeVoxelSpaceAsAllowedRegion();
 
+    // [A LINK MUST BE FOUND IN THE SERIAL PHASE 2026-12] ADDED - because every other thread waits in the barrier here, nothing is being changed
+    // anywhere, and a reaction which has to reach a particle linked to it may look for that particle in the main container of the whole space.
+    // Outside this phase that is forbidden, and the flag says so.
+    WorkerSimulationSpace.ItIsTheSerialPhaseOfVoxelSpaceBlocksNow = true;
+    WorkerSimulationSpace.PointerToTheStateOfVoxelSpaceBlocksForReactionsWithLinks = &State;
+
     for (auto& Block : State.Blocks)
     {
         if (Block.DeferredReactions[1].empty() == true && Block.DeferredDiffusion[1].empty() == true)
@@ -3392,6 +3398,9 @@ void CellEngineSimulationParallelTasksExecutionManager::ProcessSerialPhaseOfVoxe
     }
 
     State.ExecutionStatistics.TimeOfSerialPhasesInSeconds += chrono::duration<double>(chrono::steady_clock::now() - StartTime).count();
+
+    WorkerSimulationSpace.ItIsTheSerialPhaseOfVoxelSpaceBlocksNow = false;
+    WorkerSimulationSpace.PointerToTheStateOfVoxelSpaceBlocksForReactionsWithLinks = nullptr;
 }
 
 // [VOXEL THREADS 2026-12] NEW: one particle whose center left the block is extracted (as a node, not copied) into the outbox of the direction of its new block,

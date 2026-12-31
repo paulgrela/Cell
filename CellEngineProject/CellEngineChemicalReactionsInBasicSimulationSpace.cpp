@@ -4,13 +4,62 @@
 
 using namespace std;
 
+// [PROTEIN CREATED AT START OF TRANSLATION 2026-12] NEW - the empty answer. Every space which cannot or need not create a particle of its own
+// keeps this one, and nothing happens. Only the voxel space answers it with real work.
+UniqueIdUInt64Type CellEngineChemicalReactionsInBasicSimulationSpace::AddNewSingleParticleOfChosenKindAtChosenCenterInSimulationSpace(const UniqueIdUInt32Type ParticleKindIdOfNewParticle, const vector3_Real32& CenterOfNewParticle)
+{
+    return 0;
+}
+
 bool CellEngineChemicalReactionsInBasicSimulationSpace::CompareFitnessOfParticle(const ParticleKindForChemicalReaction& ParticleKindForReactionObject, Particle& ParticleObjectForReaction)
 {
-    return
-        ((ParticleKindForReactionObject.LinkedParticleTypes.empty() == true && ParticleObjectForReaction.LinkedParticlesPointersList.empty() == true) ||
-         (ParticleKindForReactionObject.LinkedParticleTypes.empty() == false && ParticleObjectForReaction.LinkedParticlesPointersList.size() == ParticleKindForReactionObject.LinkedParticleTypes.size()
-         && ranges::all_of(ParticleObjectForReaction.LinkedParticlesPointersList, [](const Particle* PointerToParticle){ return PointerToParticle != nullptr; })
-         && equal(ParticleObjectForReaction.LinkedParticlesPointersList.begin(), ParticleObjectForReaction.LinkedParticlesPointersList.end(), ParticleKindForReactionObject.LinkedParticleTypes.begin(), [](const Particle* PointerToParticle, const UniqueIdUInt64Type ParticleType){ return PointerToParticle->ParticleKindId == ParticleType; })));
+    // [LINKS BY UNIQUE NUMBER 2026-12] CHANGED - the kinds of the linked particles are read through their UNIQUE NUMBERS and not through the
+    // addresses kept beside them.
+    //
+    // This test is made for EVERY particle which could take part in a reaction whose ingredient asks for links, which is the reaction that
+    // continues a transcription and the reaction that continues a translation. It used to read ParticleKindId THROUGH THE ADDRESS of each
+    // linked particle. An address stops being true as soon as the particle it points at is moved between the blocks of the threads or is
+    // removed by a reaction, and reading a kind through such an address is what stopped the program as soon as these reactions really began
+    // to be matched. A particle whose link cannot be found by its unique number simply does not fit the ingredient, which is the truth: the
+    // particle it was linked to is not there any more.
+    if (ParticleKindForReactionObject.LinkedParticleTypes.empty() == true)
+        return ParticleObjectForReaction.GetNumberOfLinkedParticles() == 0;
+
+    COUNT_FOR_DIAGNOSIS(NumberOfTimesFitnessWithLinksWasTested++;)
+    if (ParticleObjectForReaction.GetNumberOfLinkedParticles() != ParticleKindForReactionObject.LinkedParticleTypes.size())
+    {
+        COUNT_FOR_DIAGNOSIS(NumberOfTimesFitnessRefusedBecauseOfTheNumberOfLinks++;)
+        return false;
+    }
+
+    for (UnsignedInt PositionOfLink = 0; PositionOfLink < ParticleKindForReactionObject.LinkedParticleTypes.size(); PositionOfLink++)
+    {
+        // [THE KIND OF A LINK IS WRITTEN DOWN WITH IT 2026-12] CHANGED - the kind of the linked particle is READ OUT OF THE LINK ITSELF and the
+        // particle is not looked for at all.
+        //
+        // Before this, the particle was searched for by its unique number so that its kind could be read. Inside a worker thread that search
+        // covers only the particles of that thread's own piece of space, and a link very often leads to a particle kept elsewhere, so the search
+        // failed and a perfectly good ingredient was refused. Measured in a focused test: of 599 tests, 593 were refused ONLY because the linked
+        // particle could not be found, and NOT ONE because of its kind. That is what stopped every transcription from growing, and it was a
+        // fault of my own making.
+        //
+        // The kind of a particle never changes while it exists, so the kind written down when the link was made is always the true one. The
+        // unique number is still what is used wherever the particle itself has to be reached.
+        if (ParticleObjectForReaction.GetUniqueIdOfLinkedParticle(PositionOfLink) == 0)
+        {
+            COUNT_FOR_DIAGNOSIS(NumberOfTimesFitnessRefusedBecauseALinkedParticleWasNotFound++;)
+            return false;
+        }
+
+        if (ParticleObjectForReaction.GetKindOfLinkedParticle(PositionOfLink) != ParticleKindForReactionObject.LinkedParticleTypes[PositionOfLink])
+        {
+            COUNT_FOR_DIAGNOSIS(NumberOfTimesFitnessRefusedBecauseOfTheKindOfALinkedParticle++;)
+            return false;
+        }
+    }
+
+    COUNT_FOR_DIAGNOSIS(NumberOfTimesFitnessWithLinksSaidYes++;)
+    return true;
 }
 
 void CellEngineChemicalReactionsInBasicSimulationSpace::EraseParticleChosenForReactionAndGetCentersForNewProductsOfReaction(const UnsignedInt ParticleUniqueIdChosenForReaction, ListOfCentersType& Centers, vector<Particle>& ParticlesBackup)
@@ -55,9 +104,14 @@ void CellEngineChemicalReactionsInBasicSimulationSpace::SaveLinksOfParticleErase
                 if (PartnerPointer != nullptr)
                     SaveLinksOfParticleBeforeReaction(*PartnerPointer);
 
-            for (Particle* PartnerPointer : ParticleObjectToBeErased.LinkedParticlesPointersList)
-                if (PartnerPointer != nullptr)
-                    SaveLinksOfParticleBeforeReaction(*PartnerPointer);
+            // [LINKS BY UNIQUE NUMBER 2026-12] CHANGED - the partners of the links are reached by their UNIQUE NUMBERS and not by the
+            // addresses kept beside them. Before, the particle was read THROUGH the address, which stops the program when the partner has
+            // been moved between the blocks of the threads or removed by an earlier reaction. A partner which cannot be found by its number
+            // is not there any more and so has no links to save.
+            for (UnsignedInt PositionOfLink = 0; PositionOfLink < ParticleObjectToBeErased.GetNumberOfLinkedParticles(); PositionOfLink++)
+                if (const UniqueIdUInt64Type UniqueIdOfPartner = ParticleObjectToBeErased.GetUniqueIdOfLinkedParticle(PositionOfLink); UniqueIdOfPartner != 0)
+                    if (Particle* const PartnerPointer = FindParticleFromUniqueId(UniqueIdOfPartner); PartnerPointer != nullptr)
+                        SaveLinksOfParticleBeforeReaction(*PartnerPointer);
         }
 
         if (const auto LinksIterator = ranges::find_if(LinksOfParticlesBeforeReaction, [&ParticleObjectToBeErased](const LinksOfParticleBeforeReaction& Links){ return Links.ParticleUniqueId == ParticleObjectToBeErased.ParticleUniqueId; }); LinksIterator != LinksOfParticlesBeforeReaction.end())
@@ -136,4 +190,14 @@ void CellEngineChemicalReactionsInBasicSimulationSpace::SetLinksOfParticleAsBefo
 
     ParticleObject.LinkedParticlesPointersList.resize(Links.LinkedParticlesPointersList.size());
     ranges::transform(Links.LinkedParticlesPointersList, ParticleObject.LinkedParticlesPointersList.begin(), [&AddressesNowOfErasedParticles](Particle* AddressBeforeReaction){ return GetAddressNowOfParticleOfCancelledReaction(AddressesNowOfErasedParticles, AddressBeforeReaction); });
+
+    // [LINKS BY UNIQUE NUMBER 2026-12] ADDED - the list of unique numbers is put back in step with the list of addresses which has just been
+    // restored. Without this the two lists would disagree after every cancelled reaction: the addresses would say that the particle has two
+    // links and the unique numbers would say something else, and everything which now reads the links by their numbers would read the wrong
+    // thing.
+    ParticleObject.LinkedParticlesUniqueIdsList.resize(ParticleObject.LinkedParticlesPointersList.size());
+    ranges::transform(ParticleObject.LinkedParticlesPointersList, ParticleObject.LinkedParticlesUniqueIdsList.begin(), [](const Particle* const PointerToLinkedParticle){ return PointerToLinkedParticle != nullptr ? PointerToLinkedParticle->ParticleUniqueId : UniqueIdUInt64Type{ 0 }; });
+
+    ParticleObject.LinkedParticlesKindsList.resize(ParticleObject.LinkedParticlesPointersList.size());
+    ranges::transform(ParticleObject.LinkedParticlesPointersList, ParticleObject.LinkedParticlesKindsList.begin(), [](const Particle* const PointerToLinkedParticle){ return PointerToLinkedParticle != nullptr ? PointerToLinkedParticle->ParticleKindId : UniqueIdUInt32Type{ 0 }; });
 }
