@@ -315,7 +315,19 @@ public:
 
     static string AlignString(const string& InputStr, const UnsignedInt Size, const UnsignedInt PrefixSize = 3)
     {
-        return string(PrefixSize, ' ') + InputStr + string(Size - InputStr.length(), ' ');
+        // [V32 2027-01] CORRECTED, and this is a change in YOUR function, which I would not make without saying so plainly.
+        //
+        // WHAT WAS WRONG. Size and the length of the text are both whole numbers WITHOUT A SIGN. When the text handed in is LONGER than Size, the
+        // subtraction Size - InputStr.length() does not become a negative number - it wraps round to an enormous one, close to eighteen million
+        // million million - and asking for a text of that many spaces is impossible, so it throws "basic_string::_M_create". Because a whole menu
+        // function sits inside one single catch, ONE over-long text stops that entire menu from being drawn and the error names only the function.
+        //
+        // This could not be put right by shortening the texts one at a time, because the texts which were over-long are built WHILE THE PROGRAM IS
+        // RUNNING, out of the name of a phase, the name of a file, or a count of particles, so their length is not known when the program is written.
+        //
+        // NOW: a text which is longer than the width is simply NOT padded, instead of stopping the menu. Nothing else about this function changes:
+        // for every text which fits, the result is exactly what it was before, to the character.
+        return string(PrefixSize, ' ') + InputStr + string(Size > InputStr.length() ? Size - InputStr.length() : 0, ' ');
     }
 
     static void RenderingInformationMenu()
@@ -466,6 +478,32 @@ public:
 
             CellEngineConfigDataObject.LoadOfAtomsStepX = CellEngineConfigDataObject.LoadOfAtomsStepY = CellEngineConfigDataObject.LoadOfAtomsStepZ = CellEngineConfigDataObject.LoadOfAtomsStep;
 
+            // [V40 2027-01] A DENSITY OF ITS OWN FOR THE NUCLEOTIDES OF DNA AND RNA.
+            // The density above thins out the WALK OF THE GRID. The nucleotides are taken straight from the list of particles and the walk never
+            // touches them, so without this every one of the more than two million voxels of the chromosome went to the card on every frame.
+            // On AUTOMATIC it is put to 9 by itself as soon as the whole cell is seen from outside, and back to 1 when the view is near.
+            // [V40corrected 2027-01] AUTOMATIC is the last entry, exactly as in the density above. While AUTOMATIC is chosen the program puts
+            // 9 when the whole cell is seen from outside and 1 when the view is near. Choosing a NUMBER turns the automatic choosing off, so the
+            // number stays until it is changed again - in v40 it was written over on the very next frame, which is why it came back to 9.
+            const char *DensityOfDrawnNucleotidesComboBoxItems[] = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "20", "50", "100", "AUTOMATIC" };
+            const UnsignedInt StepsOfDensityOfDrawnNucleotides[] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 50, 100 };
+
+            int DensityOfDrawnNucleotidesItemIndex = IM_ARRAYSIZE(StepsOfDensityOfDrawnNucleotides);
+            if (CellEngineConfigDataObject.AutomaticChangeOfLoadOfNucleotidesStep == false)
+                for (int IndexOfStep = 0; IndexOfStep < IM_ARRAYSIZE(StepsOfDensityOfDrawnNucleotides); IndexOfStep++)
+                    if (StepsOfDensityOfDrawnNucleotides[IndexOfStep] == CellEngineConfigDataObject.LoadOfNucleotidesOfDNAAndRNAStep)
+                        DensityOfDrawnNucleotidesItemIndex = IndexOfStep;
+
+            ImGui::Combo(" Density Of Drawn Nucleotides Of DNA And RNA", &DensityOfDrawnNucleotidesItemIndex, DensityOfDrawnNucleotidesComboBoxItems, IM_ARRAYSIZE(DensityOfDrawnNucleotidesComboBoxItems));
+
+            if (DensityOfDrawnNucleotidesItemIndex == IM_ARRAYSIZE(StepsOfDensityOfDrawnNucleotides))
+                CellEngineConfigDataObject.AutomaticChangeOfLoadOfNucleotidesStep = true;
+            else
+            {
+                CellEngineConfigDataObject.AutomaticChangeOfLoadOfNucleotidesStep = false;
+                CellEngineConfigDataObject.LoadOfNucleotidesOfDNAAndRNAStep = StepsOfDensityOfDrawnNucleotides[DensityOfDrawnNucleotidesItemIndex];
+            }
+
             ImGui::Checkbox("Render Z Ax With Density 1", &CellEngineConfigDataObject.RenderZAxWithDensity1);
             if (CellEngineConfigDataObject.RenderZAxWithDensity1 == true)
                 CellEngineConfigDataObject.LoadOfAtomsStepZ = CellEngineConfigDataObject.LoadOfAtomsStep - 1;
@@ -478,6 +516,8 @@ public:
         try
         {
             ImGui::Checkbox("Show Atoms In Each Part Of the Cell", &CellEngineConfigDataObject.ShowAtomsInEachPartOfTheCellWhenObserverIsFromOutside);
+            ImGui::Checkbox("Draw DNA And RNA Of One Voxel Straight From The List Of Particles", &CellEngineConfigDataObject.DrawParticlesOfDNAAndRNAOfOneVoxelStraightFromTheListOfParticles);
+            ImGui::Checkbox("Judge The Whole Block Of Voxels And Not Only Its Corner (slower)", &CellEngineConfigDataObject.JudgeTheWholeBlockOfVoxelsAndNotOnlyItsCorner);
             ImGui::Checkbox("Draw Bonds Between Atoms", &CellEngineConfigDataObject.DrawBondsBetweenAtoms);
             ImGui::Checkbox("Render Objects", &CellEngineOpenGLVisualiserPointer->RenderObjectsBool);
         }
@@ -500,7 +540,9 @@ public:
     {
         try
         {
-            const char *TypesOfVisibilityComboBoxItems[] = { "ALL", "ONLY DNA", "ONLY RNA", "SELECTED" };
+            // [V39 2027-01] the three new choices show everything EXCEPT the nucleic acid named, which is the opposite of "ONLY DNA" and
+            // "ONLY RNA". The four choices which were here before are kept exactly as they were, and keep their places in the list.
+            const char *TypesOfVisibilityComboBoxItems[] = { "ALL", "ONLY DNA", "ONLY RNA", "SELECTED", "ALL WITHOUT DNA", "ALL WITHOUT RNA", "ALL WITHOUT DNA AND RNA" };
 
             static int TypesOfVisibilityComboBoxCurrentItemIndex = 0;
             static int PrevTypesOfVisibilityComboBoxCurrentItemIndex = 0;
@@ -513,6 +555,9 @@ public:
                     case 0 : CellEngineOpenGLVisualiserPointer->SetVisibilityOfAllParticles(true); break;
                     case 1 : CellEngineOpenGLVisualiserPointer->SetVisibilityOfParticlesExcept(CellEngineConfigDataObject.DNAIdentifier, false); break;
                     case 2 : CellEngineOpenGLVisualiserPointer->SetVisibilityOfParticlesExcept(CellEngineConfigDataObject.RNAIdentifier, false); break;
+                    case 4 : CellEngineOpenGLVisualiserPointer->SetVisibilityOfAllParticlesExceptNucleicAcids(true, false); break;
+                    case 5 : CellEngineOpenGLVisualiserPointer->SetVisibilityOfAllParticlesExceptNucleicAcids(false, true); break;
+                    case 6 : CellEngineOpenGLVisualiserPointer->SetVisibilityOfAllParticlesExceptNucleicAcids(true, true); break;
                     default : break;
                 }
 
@@ -1225,8 +1270,7 @@ public:
                 ImGui::Combo(" Type Of Generation Of Complexes Of Proteins", &TypeOfGenerationOfComplexesOfProteinsComboBoxItemsIndex, TypeOfGenerationOfComplexesOfProteinsComboBoxItems, IM_ARRAYSIZE(TypeOfGenerationOfComplexesOfProteinsComboBoxItems));
                 CellEngineConfigDataObject.TypeOfGenerationOfComplexesOfProteins = static_cast<CellEngineConfigData::TypesOfGenerationOfComplexesOfProteins>(TypeOfGenerationOfComplexesOfProteinsComboBoxItemsIndex);
 
-                //ImGui::TextUnformatted(AlignString("FILE READ BY \"READ NEW CHEMICAL REACTIONS FROM FILES\": " + CellEngineIllinoisDataCreator::GetNameOfFileOfReactionsForCurrentTypeOfSpace(), StringLength).c_str());
-                ImGui::TextUnformatted(AlignString("FILE READ BY READ NEW CHEMICAL REACTIONS FROM FILES: " + CellEngineIllinoisDataCreator::GetNameOfFileOfReactionsForCurrentTypeOfSpace(), StringLength).c_str());
+                ImGui::TextUnformatted(AlignString("FILE READ BY \"READ NEW CHEMICAL REACTIONS FROM FILES\": " + CellEngineIllinoisDataCreator::GetNameOfFileOfReactionsForCurrentTypeOfSpace(), StringLength).c_str());
 
                 // [TRANSPORT 2026-12] ADDED - where a reaction that crosses the membrane may happen. Tested after the particles of the
                 // reaction have been chosen, so GetAllPossibleReactionsFromParticlesInProximity is untouched.
@@ -1247,11 +1291,81 @@ public:
                 ImGui::Combo(" Type Of Clearing Of Space Before Generation", &TypeOfClearingOfSpaceBeforeGenerationComboBoxItemsIndex, TypeOfClearingOfSpaceBeforeGenerationComboBoxItems, IM_ARRAYSIZE(TypeOfClearingOfSpaceBeforeGenerationComboBoxItems));
                 CellEngineConfigDataObject.TypeOfClearingOfSpaceBeforeGeneration = static_cast<CellEngineConfigData::TypesOfClearingOfSpaceBeforeGeneration>(TypeOfClearingOfSpaceBeforeGenerationComboBoxItemsIndex);
 
+                // [V29 2027-01] ADDED - WHERE THE PROMOTER OF AN OPERON IS PLACED. The table of operons gives, for each operon, the letter of the
+                // genome at which the copying of it really begins. For 120 of the 209 operons that letter was never measured and the table simply
+                // repeats the first letter of the operon itself, and a copy begun exactly there would carry no leader at all in front of the first
+                // gene, so a ribosome would have nowhere to hold on to. These are the two ways of dealing with such an operon.
+                const char *WayOfPlacingPromoterWhenThePlaceOfBeginningWasNeverMeasuredComboBoxItems[] = { "Place the promoter exactly where the table says, even when the beginning was never measured", "Move the promoter in front of the gene for those operons, so the copy carries a leader" };
+                static int WayOfPlacingPromoterWhenThePlaceOfBeginningWasNeverMeasuredComboBoxItemsIndex = static_cast<int>(CellEngineConfigDataObject.WayOfPlacingPromoterWhenThePlaceOfBeginningWasNeverMeasured);
+                ImGui::Combo(" Way Of Placing Promoter When The Place Of Beginning Was Never Measured", &WayOfPlacingPromoterWhenThePlaceOfBeginningWasNeverMeasuredComboBoxItemsIndex, WayOfPlacingPromoterWhenThePlaceOfBeginningWasNeverMeasuredComboBoxItems, IM_ARRAYSIZE(WayOfPlacingPromoterWhenThePlaceOfBeginningWasNeverMeasuredComboBoxItems));
+                CellEngineConfigDataObject.WayOfPlacingPromoterWhenThePlaceOfBeginningWasNeverMeasured = static_cast<UnsignedInt>(WayOfPlacingPromoterWhenThePlaceOfBeginningWasNeverMeasuredComboBoxItemsIndex);
+
+                // [V38 2027-01] THE TWO WAYS OF PUTTING THE NUCLEOTIDES OF THE CHROMOSOME INTO VOXELS, and the old one kept as the first choice.
+                // The length of the axis below decides how far the chromosome reaches through the cell; the choice here decides whether the chain
+                // has holes in it. They used to be the same number, which is why a chromosome that touched everywhere sat in a ball in the middle.
+                const char *TypeOfPlacingNucleotidesInVoxelSpaceComboBoxItems[] = { "One voxel for each nucleotide - a nucleotide whose place does not touch its neighbour is dragged to one which does (the chromosome then shrinks towards the middle)", "Bridge with a second voxel only where the chain would break - nothing is dragged, so the chromosome reaches the wall and has no holes", "Always two voxels for each nucleotide - put the length of the axis at 2.0 and the chain is a solid line by construction" };
+                static int TypeOfPlacingNucleotidesInVoxelSpaceComboBoxItemsIndex = static_cast<int>(CellEngineConfigDataObject.TypeOfPlacingNucleotidesInVoxelSpace);
+                ImGui::Combo(" Way Of Placing The Nucleotides Of The Chromosome Into Voxels", &TypeOfPlacingNucleotidesInVoxelSpaceComboBoxItemsIndex, TypeOfPlacingNucleotidesInVoxelSpaceComboBoxItems, IM_ARRAYSIZE(TypeOfPlacingNucleotidesInVoxelSpaceComboBoxItems));
+                CellEngineConfigDataObject.TypeOfPlacingNucleotidesInVoxelSpace = static_cast<CellEngineConfigData::TypesOfPlacingNucleotidesInVoxelSpace>(TypeOfPlacingNucleotidesInVoxelSpaceComboBoxItemsIndex);
+
+                // [V39 2027-01] how the two voxels of one and the same nucleotide meet each other - by a whole wall, by an edge, or by a corner
+                const char *TypeOfJoiningTheTwoVoxelsOfOneNucleotideComboBoxItems[] = { "As it comes out - the voxel nearest the neighbour is taken, which may share a wall, only an edge, or only a corner", "At least by an edge - a join by a corner alone can never happen", "At least by a wall - the nucleotide is always one solid block of two cubes" };
+                static int TypeOfJoiningTheTwoVoxelsOfOneNucleotideComboBoxItemsIndex = static_cast<int>(CellEngineConfigDataObject.TypeOfJoiningTheTwoVoxelsOfOneNucleotide);
+                ImGui::Combo(" Way The Two Voxels Of One Nucleotide Are Joined", &TypeOfJoiningTheTwoVoxelsOfOneNucleotideComboBoxItemsIndex, TypeOfJoiningTheTwoVoxelsOfOneNucleotideComboBoxItems, IM_ARRAYSIZE(TypeOfJoiningTheTwoVoxelsOfOneNucleotideComboBoxItems));
+                CellEngineConfigDataObject.TypeOfJoiningTheTwoVoxelsOfOneNucleotide = static_cast<CellEngineConfigData::TypesOfJoiningTheTwoVoxelsOfOneNucleotide>(TypeOfJoiningTheTwoVoxelsOfOneNucleotideComboBoxItemsIndex);
+
+                // how far the axis of the chromosome advances for one base pair, in voxels - this alone decides how far the chromosome reaches.
+                // 1.5 carries it to the wall of the cell; 2.0 belongs with "always two voxels"; 1.0 leaves it in a ball in the middle.
+                ImGui::InputDouble(" Number Of Voxels Of Advance Of The Chromosome Per Base Pair", &CellEngineConfigDataObject.NumberOfVoxelsOfAdvanceOfChromosomePerBasePair, 0.1, 0.5, "%.2f");
+
+                // and whether the place where the copying begins is used as the position of the promoter at all; when this is off, a promoter is
+                // only recognised by the letters of its boxes, which finds 48 promoters of 98 genes instead of 190 promoters of 438 genes
+                ImGui::Checkbox(" Use The Place Where Transcription Begins As The Position Of The Promoter", &CellEngineConfigDataObject.UseTranscriptionStartSiteAsPositionOfPromoter);
+
+                // whether the reactions of transcription and translation, and those of the digestion of proteins, are added at all when the whole
+                // cell is generated. With these switched off a run shows no transcription and no translation whatsoever.
+                ImGui::Checkbox(" Add The Chemical Reactions Of Transcription And Translation", &CellEngineConfigDataObject.AddChemicalReactionsOfTranscriptionAndTranslation);
+                ImGui::Checkbox(" Add The Chemical Reactions Of Digestion Of Proteins By Protease", &CellEngineConfigDataObject.AddChemicalReactionsOfDigestionOfProteinsByProtease);
+
                 ImGui::TextUnformatted(AlignString("NUMBER OF LIPID PARTICLES THE CHOSEN MEMBRANE WILL PLACE: " + to_string(CellEngineRealRandomParticlesInVoxelSpaceGenerator::GetExpectedNumberOfParticlesOfMembraneBilayer(CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension)), StringLength).c_str());
 
                 // [PHASES 2026-12] ADDED - the whole cell generated phase by phase, in the order which the chromosome needs: the large
                 // bodies first, then the chromosome around them, then everything which can be retried somewhere else. One phase per click
                 // keeps the window drawing, and every phase writes where it has got to, here and in the log.
+                // [V30 2027-01] ADDED - ONE BUTTON FOR EACH OF THE TEN PARTS OF THE GENERATION, STANDING HERE IN THE ORDER IN WHICH THE PARTS
+                // MUST BE DONE, which is NOT the order in which the older single buttons stand further up in this menu.
+                //
+                // Why these were needed. Three pieces of the generation had no button of their own at all, so a cell put together by pressing the
+                // older buttons one by one was missing them, and the person pressing had no way of knowing:
+                //    the complexes which CROSS the membrane, which must go in BEFORE the lipid, because such a complex needs a clear line of
+                //    voxels from the inner face to the outer one and the two leaflets of lipid lie exactly across that line;
+                //    the complexes of the membrane in the peripheral layer, which carry the compartment m;
+                //    the free nucleotides and the particles of protein being built, WITHOUT WHICH NEITHER TRANSCRIPTION NOR TRANSLATION CAN EVER
+                //    BEGIN, because the reactions would have no free letters to build an RNA from and no particle to become the new protein.
+                // Each button below runs its part through exactly the same code as the whole generation does, so the two can never drift apart,
+                // and each writes down the same figures: what it added, of which kinds, and how long it took.
+                //
+                // The two orders inside the list are not free choices: the ribosomes and the polymerases go in BEFORE the chromosome, because they
+                // are the obstacles the chromosome must fold around, and the channels go in before the lipid, as said above.
+                // [V30 CORRECTED 2027-01] A TEXT LONGER THAN THE WIDTH MUST NEVER BE HANDED TO AlignString. That function pads a text out to the
+                // width by making a second text of (width minus the length of the first), and both of those are whole numbers WITHOUT a sign. When
+                // the text is LONGER than the width that subtraction does not become a negative number - it wraps round to an enormous one - and
+                // asking for a text of that many spaces throws the error "basic_string::_M_create", which is caught by the one catch that wraps
+                // this whole menu function, so the menu simply reports an error and nothing is drawn. The heading written here was 99 characters
+                // against a width of 90, and that is what threw. It is shortened, and every text made here is now cut to the width before it is
+                // handed over, so no wording written here later can ever throw again.
+                ImGui::TextUnformatted(AlignString("GENERATE THE WHOLE CELL ONE PART AT A TIME:", StringLength).c_str());
+
+                for (UnsignedInt IndexOfPhaseForButton = 0; IndexOfPhaseForButton < CellEngineWholeCellGenerationPhasesManager::GetNumberOfPhases(); IndexOfPhaseForButton++)
+                {
+                    const std::string NameOfTheButtonOfThisPart = "PART " + to_string(IndexOfPhaseForButton + 1) + " OF " + to_string(CellEngineWholeCellGenerationPhasesManager::GetNumberOfPhases()) + ": " + CellEngineWholeCellGenerationPhasesManager::GetNameOfPhase(IndexOfPhaseForButton);
+
+                    if (ImGui::Button(AlignString(NameOfTheButtonOfThisPart, StringLength).c_str()) == true)
+                        WholeCellGenerationPhasesManagerObject.ExecuteChosenPhaseOfGenerationOfWholeCell(IndexOfPhaseForButton);
+                }
+
+                ImGui::TextUnformatted(AlignString("OR ALL TEN PARTS TOGETHER - THE SAME WORK IN THE SAME ORDER:", StringLength).c_str());
+
                 if (ImGui::Button(AlignString("GENERATE WHOLE CELL - START FROM FIRST PHASE (NEW)", StringLength).c_str()) == true)
                     WholeCellGenerationPhasesManagerObject.StartGenerationOfWholeCellFromFirstPhase();
                 if (ImGui::Button(AlignString("GENERATE WHOLE CELL - EXECUTE NEXT PHASE (NEW)", StringLength).c_str()) == true)

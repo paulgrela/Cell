@@ -46,6 +46,10 @@ public:
     [[nodiscard]] UnsignedInt GetNumberOfAllParticlesInSpace() const;
     // [PER TYPE 2026-12] NEW: how many particles of one type stand in the space now, for the per-type report of each phase of generation
     [[nodiscard]] UnsignedInt GetNumberOfParticlesInSpaceOfParticleType(ParticlesTypes ParticlesTypesObject) const;
+    // [V33 2027-01] NEW: counts every particle of every type in ONE pass over the particles, instead of sweeping the whole space once for every
+    // kind and once for every type. At 1024 voxels divided into 32 sectors in each direction the old way came to more than a thousand million
+    // sweeps of a sector for a single part of the generation, which is why the first part looked as though the program had stopped.
+    [[nodiscard]] std::vector<UnsignedInt> GetNumbersOfParticlesInSpacePerTypeInOnePass(UnsignedInt& NumberOfAllParticlesInSpace) const;
     static void GetRadiiOfShellsOfMembraneInVoxels(UnsignedInt& RadiusOfStartOfBilayer, UnsignedInt& RadiusOfEndOfBilayer, UnsignedInt& RadiusOfEndOfPeripheralLayer);
 protected:
     [[nodiscard]] static UniqueIdUInt32Type GetParticleKindIdOfLipid();

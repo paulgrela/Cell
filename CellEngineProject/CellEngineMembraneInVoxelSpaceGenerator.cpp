@@ -280,6 +280,43 @@ void CellEngineRealRandomParticlesInVoxelSpaceGenerator::GenerateComplexesOfMemb
     CATCH("generating complexes of membrane in peripheral layer")
 }
 
+// [V33 2027-01] NEW AND THIS IS THE ONE WHICH MUST BE USED - counts EVERY particle of EVERY type in ONE SINGLE PASS over the particles.
+//
+// WHY IT HAD TO BE WRITTEN. The two functions below it count by asking, for one kind or for one type at a time, how many particles of that kind
+// there are - and each of those questions SWEEPS THE WHOLE SPACE, every sector of it. With one sector that costs nothing. With the space of a
+// whole cell of 1024 voxels divided into 32 sectors in each direction, there are 32768 sectors, and asking the question once for each of about
+// 1538 kinds of particle and once for each of 21 types of particle comes to more than ONE THOUSAND MILLION sweeps of a sector - and all of it
+// happens twice for every part of the generation, once before the part and once after it, only to say how many particles the part added. That is
+// what made the first part of the generation look as though the program had stopped: it had not stopped, it was counting.
+//
+// THIS ONE walks the particles once, looks up the kind of each particle to learn its type, and raises the count of that type. The cost no longer
+// depends on the number of kinds or the number of types at all, only on how many particles there really are.
+std::vector<UnsignedInt> CellEngineRealRandomParticlesInVoxelSpaceGenerator::GetNumbersOfParticlesInSpacePerTypeInOnePass(UnsignedInt& NumberOfAllParticlesInSpace) const
+{
+    std::vector<UnsignedInt> NumbersOfParticlesPerType(static_cast<UnsignedInt>(ParticlesTypes::UnknownParticleKind) + 1, 0);
+
+    NumberOfAllParticlesInSpace = 0;
+
+    try
+    {
+        FOR_EACH_PARTICLE_IN_SECTORS_XYZ_CONST
+        {
+            NumberOfAllParticlesInSpace++;
+
+            const auto KindOfThisParticle = ParticlesKindsManagerObject.ParticlesKinds.find(ParticleObject.second.ParticleKindId);
+
+            const UnsignedInt IndexOfTheType = KindOfThisParticle != ParticlesKindsManagerObject.ParticlesKinds.end() && KindOfThisParticle->second.ParticleKindSpecialDataSector.empty() == false
+                ? static_cast<UnsignedInt>(KindOfThisParticle->second.ParticleKindSpecialDataSector[0].ParticleType)
+                : static_cast<UnsignedInt>(ParticlesTypes::UnknownParticleKind);
+
+            NumbersOfParticlesPerType[IndexOfTheType < NumbersOfParticlesPerType.size() ? IndexOfTheType : NumbersOfParticlesPerType.size() - 1]++;
+        }
+    }
+    CATCH("counting the particles of every type in one pass")
+
+    return NumbersOfParticlesPerType;
+}
+
 // [PER TYPE 2026-12] NEW: one pass over the kinds of this type, so a phase pays for it twice and not once per particle
 UnsignedInt CellEngineRealRandomParticlesInVoxelSpaceGenerator::GetNumberOfParticlesInSpaceOfParticleType(const ParticlesTypes ParticlesTypesObject) const
 {

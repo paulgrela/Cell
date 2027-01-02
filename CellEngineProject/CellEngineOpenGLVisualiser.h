@@ -158,6 +158,8 @@ public:
     static std::string GetEntityName(UnsignedInt ParticleKindId);
     static void SetVisibilityOfAllParticles(bool VisibleParam);
     static void SetVisibilityOfParticlesExcept(UnsignedInt ParticleKindId, bool VisibleParam);
+    // [V39 2027-01] everything visible with the DNA, or the RNA, or both, hidden
+    static void SetVisibilityOfAllParticlesExceptNucleicAcids(bool HideDNA, bool HideRNA);
 protected:
     void LoadShadersPhong();
     static void LoadMainRenderShaders(const char* VertexShaderFileName, const char* FragmentShaderFileName, GLuint& MainRenderShaderProgram);
@@ -181,9 +183,9 @@ protected:
     static inline vmath::vec3 GetSize(const CellEngineAtom& AtomObject);
     template <class T> static vector3_16 GetColor(const T& Object, const Particle& ParticleObject, bool Chosen);
     static inline void DrawCenterPoint(UniformsBlock*  MatrixUniformBlockForVertexShaderPointer, vmath::mat4& ModelMatrix);
-    inline bool GetFinalVisibilityInModelWorld(const vmath::vec3& AtomPosition, UniformsBlock*  MatrixUniformBlockForVertexShaderPointer, bool CountNewPosition, bool DrawOutsideBorder) const;
-    inline bool CreateUniformBlockForVertexShader(const vmath::vec3& Position, const vmath::vec3& Color, const vmath::mat4& ViewMatrix, vmath::mat4& ModelMatrix, bool CountNewPosition, bool DrawCenter, bool DrawOutsideBorder, bool DrawAdditional) const;
-    bool RenderObject(const CellEngineAtom& AtomObject, const Particle& ParticleObject, const vmath::mat4& ViewMatrix, bool CountNewPosition, bool DrawCenter, bool DrawOutsideBorder, bool Chosen);
+    inline bool GetFinalVisibilityInModelWorld(const vmath::vec3& AtomPosition, UniformsBlock*  MatrixUniformBlockForVertexShaderPointer, bool CountNewPosition, bool DrawOutsideBorder, float RadiusOfTheThingBeingTested = 0.0f) const;
+    inline bool CreateUniformBlockForVertexShader(const vmath::vec3& Position, const vmath::vec3& Color, const vmath::mat4& ViewMatrix, vmath::mat4& ModelMatrix, bool CountNewPosition, bool DrawCenter, bool DrawOutsideBorder, bool DrawAdditional, float RadiusOfTheThingBeingTested = 0.0f) const;
+    bool RenderObject(const CellEngineAtom& AtomObject, const Particle& ParticleObject, const vmath::mat4& ViewMatrix, bool CountNewPosition, bool DrawCenter, bool DrawOutsideBorder, bool Chosen, float RadiusOfTheThingBeingTested = 0.0f);
     static inline void SetAutomaticParametersForRendering();
     inline void PrepareOpenGLToRenderObjectsOnScene() const;
     inline void LoadShapeOfAtomsWhenChanged();
@@ -194,7 +196,12 @@ protected:
 protected:
     virtual void GetStartCenterPoint() = 0;
 protected:
-    [[nodiscard]] inline bool CheckDistanceToDrawDetailsInAtomScale(float XNew, float YNew, float ZNew) const;
+    // [V34 2027-01] RadiusOfTheThingBeingTested: how big the thing whose ONE point is being tested really is. The full drawing of the voxel
+    // space tests a whole block of 64 voxels by a single point, and every test below then answered for that point alone, so a block was thrown
+    // away whole although most of it was plainly visible - which is why the chromosome, one thread crossing the whole cell, appeared in slices.
+    // The radius widens every test by the size of the thing, so a block is kept whenever ANY part of it could be seen. The default of zero
+    // leaves every older call behaving exactly as before.
+    [[nodiscard]] inline bool CheckDistanceToDrawDetailsInAtomScale(float XNew, float YNew, float ZNew, float RadiusOfTheThingBeingTested = 0.0f) const;
 };
 
 #endif

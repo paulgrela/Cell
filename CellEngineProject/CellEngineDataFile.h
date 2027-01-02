@@ -39,6 +39,16 @@ public:
     {
         return Particles[0][0][0].Particles.end();
     }
+    // [V34 2027-01] Walks EVERY sector of particles, and not only the first one as the two methods above do. The drawing needs this, because
+    // the particles of the whole cell are kept in as many sectors as the configuration asks for.
+    template <class FunctionOfOneParticleType> void ForEachParticleInEverySector(FunctionOfOneParticleType&& FunctionToCallForOneParticle)
+    {
+        for (auto& ParticlesInSectorsXPos : Particles)
+            for (auto& ParticlesInSectorsYPos : ParticlesInSectorsXPos)
+                for (auto& ParticlesInSectorsZPos : ParticlesInSectorsYPos)
+                    for (auto& ParticleObject : ParticlesInSectorsZPos.Particles)
+                        FunctionToCallForOneParticle(ParticleObject.second);
+    }
 public:
     void GetMemoryForParticlesInSectors()
     {

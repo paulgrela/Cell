@@ -3231,6 +3231,66 @@
 			<SizeOfYInOneSectorInOneParallelTaskInSimulationSpace>32</SizeOfYInOneSectorInOneParallelTaskInSimulationSpace>
 			<SizeOfZInOneSectorInOneParallelTaskInSimulationSpace>32</SizeOfZInOneSectorInOneParallelTaskInSimulationSpace>
 
+			<!-- ===== ADDED FOR A WHOLE 1024 CUBE ON 64 THREADS. Without these two groups the division of the space is wrong: -->
+			<!-- NumberOf?SectorsInOneParallelTaskInSimulation falls back to 20 and NumberOfParticlesSectorsIn? falls back to 1, -->
+			<!-- and then only the thread at (0,0,0) receives any sector at all while the other 63 get nothing to do.           -->
+			<!-- 8  = 256 voxels in one task divided by 32 voxels in one sector                                                  -->
+			<!-- 32 = 4 tasks x 8 sectors in one task, and 32 sectors x 32 voxels = 1024 voxels across                           -->
+			<NumberOfXSectorsInOneParallelTaskInSimulation>8</NumberOfXSectorsInOneParallelTaskInSimulation>
+			<NumberOfYSectorsInOneParallelTaskInSimulation>8</NumberOfYSectorsInOneParallelTaskInSimulation>
+			<NumberOfZSectorsInOneParallelTaskInSimulation>8</NumberOfZSectorsInOneParallelTaskInSimulation>
+			<NumberOfParticlesSectorsInX>32</NumberOfParticlesSectorsInX>
+			<NumberOfParticlesSectorsInY>32</NumberOfParticlesSectorsInY>
+			<NumberOfParticlesSectorsInZ>32</NumberOfParticlesSectorsInZ>
+
+			<!-- ===== THE SETTINGS OF THE GENERATION AND OF THE REACTIONS, with the values used in every measured test (new in v29) -->
+			<!-- These two decide whether the reactions are added AT ALL. With them false a run shows no transcription and no translation. -->
+			<AddChemicalReactionsOfTranscriptionAndTranslation>true</AddChemicalReactionsOfTranscriptionAndTranslation>
+			<AddChemicalReactionsOfDigestionOfProteinsByProtease>true</AddChemicalReactionsOfDigestionOfProteinsByProtease>
+
+			<!-- how a ribosome finds where a translation may begin on a messenger -->
+			<RecognizeStartOfTranslationByShineDalgarnoAndStartCodon>true</RecognizeStartOfTranslationByShineDalgarnoAndStartCodon>
+			<SequenceOfShineDalgarno>AGGAGG</SequenceOfShineDalgarno>
+			<SmallestNumberOfLettersOfShineDalgarnoWhichMustFit>5</SmallestNumberOfLettersOfShineDalgarnoWhichMustFit>
+			<SmallestDistanceFromShineDalgarnoToStartCodon>3</SmallestDistanceFromShineDalgarnoToStartCodon>
+			<GreatestDistanceFromShineDalgarnoToStartCodon>13</GreatestDistanceFromShineDalgarnoToStartCodon>
+			<GreatestNumberOfLettersToSearchForStartOfTranslation>60</GreatestNumberOfLettersToSearchForStartOfTranslation>
+			<RequireInitiatorTransferRNAForStartOfTranslation>true</RequireInitiatorTransferRNAForStartOfTranslation>
+			<NameOfInitiatorTransferRNA>M_fmettrna_c</NameOfInitiatorTransferRNA>
+			<NumberOfCopiesOfInitiatorTransferRNAForWholeCell>20000</NumberOfCopiesOfInitiatorTransferRNAForWholeCell>
+
+			<!-- the ending of a translation: in this organism UGA names tryptophan and stops nothing -->
+			<CodonUGACodesTryptophanAsInThisOrganism>true</CodonUGACodesTryptophanAsInThisOrganism>
+			<NumberOfVoxelsBeyondTheSurfaceOfRibosomeToLookForPlaceForProtein>6</NumberOfVoxelsBeyondTheSurfaceOfRibosomeToLookForPlaceForProtein>
+
+			<!-- where a promoter stands: 1 = move it in front of the gene for the operons whose beginning was never measured -->
+			<UseTranscriptionStartSiteAsPositionOfPromoter>true</UseTranscriptionStartSiteAsPositionOfPromoter>
+			<WayOfPlacingPromoterWhenThePlaceOfBeginningWasNeverMeasured>1</WayOfPlacingPromoterWhenThePlaceOfBeginningWasNeverMeasured>
+			<NumberOfLettersOfLeaderToGiveSuchAnOperon>12</NumberOfLettersOfLeaderToGiveSuchAnOperon>
+			<RecognizePromotersByBothBoxes>false</RecognizePromotersByBothBoxes>
+			<SequenceOfBox35OfPromoter>TTGANA</SequenceOfBox35OfPromoter>
+			<NumberOfLettersFromStartOfBox35ToStartOfBox10>23</NumberOfLettersFromStartOfBox35ToStartOfBox10>
+			<NumberOfLettersTheDistanceBetweenBoxesMayDifferBy>3</NumberOfLettersTheDistanceBetweenBoxesMayDifferBy>
+
+			<!-- how many copies of the small building blocks the whole cell starts with -->
+			<RaiseStartingCountsOfNucleotideTriphosphates>true</RaiseStartingCountsOfNucleotideTriphosphates>
+			<NumberOfCopiesOfEachNucleotideTriphosphateForWholeCell>50000</NumberOfCopiesOfEachNucleotideTriphosphateForWholeCell>
+
+			<!-- leaving no nucleotide of the chromosome out of the space: this set left 0 of 135844 unplaced -->
+			<EveryParticleAlreadyPlacedIsAnObstacleForTheChromosome>true</EveryParticleAlreadyPlacedIsAnObstacleForTheChromosome>
+			<PushTheAxisOfChromosomeOutOfParticlesAlreadyPlaced>true</PushTheAxisOfChromosomeOutOfParticlesAlreadyPlaced>
+			<MarginOfAvoidanceOfObstaclesByChromosomeInNm>0.0</MarginOfAvoidanceOfObstaclesByChromosomeInNm>
+			<FoldingOfChromosomeKeepsAwayFromTheChainAlreadyLaid>false</FoldingOfChromosomeKeepsAwayFromTheChainAlreadyLaid>
+			<DistanceInVoxelsKeptByFoldingFromTheChainAlreadyLaid>0</DistanceInVoxelsKeptByFoldingFromTheChainAlreadyLaid>
+			<MaximalDistanceInVoxelsForPlacingNucleotideOfChromosome>1</MaximalDistanceInVoxelsForPlacingNucleotideOfChromosome>
+			<NumberOfRibosomesToGenerate>500</NumberOfRibosomesToGenerate>
+
+			<EveryNucleotideMustTouchTheOneBeforeIt>true</EveryNucleotideMustTouchTheOneBeforeIt>
+			<TypeOfPlacingNucleotidesInVoxelSpace>2</TypeOfPlacingNucleotidesInVoxelSpace>
+			<NumberOfVoxelsOfAdvanceOfChromosomePerBasePair>2.0</NumberOfVoxelsOfAdvanceOfChromosomePerBasePair>
+
+			<TypeOfJoiningTheTwoVoxelsOfOneNucleotide>2</TypeOfJoiningTheTwoVoxelsOfOneNucleotide>
+
 			<TypeOfSychronizationfSimulationExecutedInThreads>1</TypeOfSychronizationfSimulationExecutedInThreads>
 
 			<StepToChangeSpaceDivisionForThreads>4</StepToChangeSpaceDivisionForThreads>
@@ -3278,9 +3338,9 @@
 
 			<SizeOfAtomChangeStep>0.1</SizeOfAtomChangeStep>
 
-			<SizeOfAtomX>1</SizeOfAtomX>
-			<SizeOfAtomY>1</SizeOfAtomY>
-			<SizeOfAtomZ>1</SizeOfAtomZ>
+			<SizeOfAtomX>1.9</SizeOfAtomX>
+			<SizeOfAtomY>1.9</SizeOfAtomY>
+			<SizeOfAtomZ>1.9</SizeOfAtomZ>
 
 			<RotationAngle1>0</RotationAngle1>
 			<RotationAngle2>0</RotationAngle2>

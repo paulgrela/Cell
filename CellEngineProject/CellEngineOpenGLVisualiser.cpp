@@ -401,24 +401,24 @@ void CellEngineOpenGLVisualiser::FindAllBondsToDrawForParticle(const Particle& P
 constexpr UnsignedInt BackSize = 50;
 static UnsignedInt StepForScope = 0;
 
-inline bool CellEngineOpenGLVisualiser::CheckDistanceToDrawDetailsInAtomScale(const float XNew, const float YNew, const float ZNew) const
+inline bool CellEngineOpenGLVisualiser::CheckDistanceToDrawDetailsInAtomScale(const float XNew, const float YNew, const float ZNew, const float RadiusOfTheThingBeingTested) const
 {
     if (CellEngineConfigDataObject.ViewPositionZ >= CellEngineConfigDataObject.Distance - BackSize)
     {
         if (CellEngineConfigDataObject.ShowAtomsInEachPartOfTheCellWhenObserverIsFromOutside == false)
         {
-            if (ZNew > CellEngineConfigDataObject.CutZ)
+            if (ZNew > CellEngineConfigDataObject.CutZ - RadiusOfTheThingBeingTested)
             {
                 const UnsignedInt ViewScope = StepForScope * 50;
 
-                const bool TakeObjectAsVisible = (XNew > CellEngineConfigDataObject.XLowToDrawInAtomScale - ViewScope && XNew < CellEngineConfigDataObject.XHighToDrawInAtomScale + ViewScope && YNew > CellEngineConfigDataObject.YLowToDrawInAtomScale - ViewScope && YNew < CellEngineConfigDataObject.YHighToDrawInAtomScale + ViewScope);
+                const bool TakeObjectAsVisible = (XNew > CellEngineConfigDataObject.XLowToDrawInAtomScale - ViewScope - RadiusOfTheThingBeingTested && XNew < CellEngineConfigDataObject.XHighToDrawInAtomScale + ViewScope + RadiusOfTheThingBeingTested && YNew > CellEngineConfigDataObject.YLowToDrawInAtomScale - ViewScope - RadiusOfTheThingBeingTested && YNew < CellEngineConfigDataObject.YHighToDrawInAtomScale + ViewScope + RadiusOfTheThingBeingTested);
 
                 if (TakeObjectAsVisible == true)
                 {
                     const float AtomDistance = sqrt(((XNew - Center.X()) * (XNew - Center.X())) + ((YNew - Center.Y()) * (YNew - Center.Y())) + ((ZNew - Center.Z()) * (ZNew - Center.Z())));
 
-                    const float minDist = CellEngineConfigDataObject.Distance - 450;
-                    const float maxDist = CellEngineConfigDataObject.Distance + 450;
+                    const float minDist = CellEngineConfigDataObject.Distance - 450 - RadiusOfTheThingBeingTested;
+                    const float maxDist = CellEngineConfigDataObject.Distance + 450 + RadiusOfTheThingBeingTested;
 
                     return (AtomDistance > minDist && AtomDistance < maxDist);
                 }
@@ -432,7 +432,7 @@ inline bool CellEngineOpenGLVisualiser::CheckDistanceToDrawDetailsInAtomScale(co
             return true;
     }
     else
-        return (ZNew > CellEngineConfigDataObject.ViewPositionZ + CellEngineConfigDataObject.ZLowToDrawInAtomScale && ZNew < CellEngineConfigDataObject.ViewPositionZ + CellEngineConfigDataObject.ZHighToDrawInAtomScale && XNew > CellEngineConfigDataObject.XLowToDrawInAtomScale && XNew < CellEngineConfigDataObject.XHighToDrawInAtomScale && YNew > CellEngineConfigDataObject.YLowToDrawInAtomScale && YNew < CellEngineConfigDataObject.YHighToDrawInAtomScale);
+        return (ZNew > CellEngineConfigDataObject.ViewPositionZ + CellEngineConfigDataObject.ZLowToDrawInAtomScale - RadiusOfTheThingBeingTested && ZNew < CellEngineConfigDataObject.ViewPositionZ + CellEngineConfigDataObject.ZHighToDrawInAtomScale + RadiusOfTheThingBeingTested && XNew > CellEngineConfigDataObject.XLowToDrawInAtomScale - RadiusOfTheThingBeingTested && XNew < CellEngineConfigDataObject.XHighToDrawInAtomScale + RadiusOfTheThingBeingTested && YNew > CellEngineConfigDataObject.YLowToDrawInAtomScale - RadiusOfTheThingBeingTested && YNew < CellEngineConfigDataObject.YHighToDrawInAtomScale + RadiusOfTheThingBeingTested);
 }
 
 inline void CellEngineOpenGLVisualiser::DrawCenterPoint(UniformsBlock* MatrixUniformBlockForVertexShaderPointer, vmath::mat4& ModelMatrix)
@@ -445,7 +445,7 @@ inline void CellEngineOpenGLVisualiser::DrawCenterPoint(UniformsBlock* MatrixUni
     CATCH("drawing center point for data for cell visualization")
 }
 
-inline bool CellEngineOpenGLVisualiser::GetFinalVisibilityInModelWorld(const vmath::vec3& AtomPosition, UniformsBlock* MatrixUniformBlockForVertexShaderPointer, const bool CountNewPosition, const bool DrawOutsideBorder) const
+inline bool CellEngineOpenGLVisualiser::GetFinalVisibilityInModelWorld(const vmath::vec3& AtomPosition, UniformsBlock* MatrixUniformBlockForVertexShaderPointer, const bool CountNewPosition, const bool DrawOutsideBorder, const float RadiusOfTheThingBeingTested) const
 {
     try
     {
@@ -456,7 +456,7 @@ inline bool CellEngineOpenGLVisualiser::GetFinalVisibilityInModelWorld(const vma
             const float ZNew = MatrixUniformBlockForVertexShaderPointer->MoveMatrix[0][2] * (AtomPosition.X() - CellEngineConfigDataObject.CameraXPosition - Center.X()) + MatrixUniformBlockForVertexShaderPointer->MoveMatrix[1][2] * (AtomPosition.Y() - CellEngineConfigDataObject.CameraYPosition - Center.Y()) + MatrixUniformBlockForVertexShaderPointer->MoveMatrix[2][2] * (AtomPosition.Z() + CellEngineConfigDataObject.CameraZPosition - Center.Z());
 
             if (DrawOutsideBorder == true)
-                if (CheckDistanceToDrawDetailsInAtomScale(XNew, YNew, ZNew) == true)
+                if (CheckDistanceToDrawDetailsInAtomScale(XNew, YNew, ZNew, RadiusOfTheThingBeingTested) == true)
                 {
                     MatrixUniformBlockForVertexShaderPointer->Color = vmath::FromVec4ToVec3(sb7::color::Purple);
                     return true;
@@ -470,7 +470,7 @@ inline bool CellEngineOpenGLVisualiser::GetFinalVisibilityInModelWorld(const vma
     return false;
 }
 
-inline bool CellEngineOpenGLVisualiser::CreateUniformBlockForVertexShader(const vmath::vec3& Position, const vmath::vec3& Color, const vmath::mat4& ViewMatrix, vmath::mat4& ModelMatrix, const bool CountNewPosition, const bool DrawCenter, const bool DrawOutsideBorder, bool DrawAdditional) const
+inline bool CellEngineOpenGLVisualiser::CreateUniformBlockForVertexShader(const vmath::vec3& Position, const vmath::vec3& Color, const vmath::mat4& ViewMatrix, vmath::mat4& ModelMatrix, const bool CountNewPosition, const bool DrawCenter, const bool DrawOutsideBorder, bool DrawAdditional, const float RadiusOfTheThingBeingTested) const
 {
     bool FinalVisibilityInModelWorld = false;
 
@@ -488,7 +488,7 @@ inline bool CellEngineOpenGLVisualiser::CreateUniformBlockForVertexShader(const 
 
         if (DrawAdditional == true)
         {
-            FinalVisibilityInModelWorld = GetFinalVisibilityInModelWorld(Position, &UniformsBlockObject, CountNewPosition, DrawOutsideBorder);
+            FinalVisibilityInModelWorld = GetFinalVisibilityInModelWorld(Position, &UniformsBlockObject, CountNewPosition, DrawOutsideBorder, RadiusOfTheThingBeingTested);
             if (DrawCenter == true)
                 DrawCenterPoint(&UniformsBlockObject, ModelMatrix);
         }
@@ -547,7 +547,7 @@ inline vmath::vec3 CellEngineOpenGLVisualiser::GetSize(const CellEngineAtom& Ato
     return Size;
 }
 
-bool CellEngineOpenGLVisualiser::RenderObject(const CellEngineAtom& AtomObject, const Particle& ParticleObject, const vmath::mat4& ViewMatrix, const bool CountNewPosition, const bool DrawCenter, const bool DrawOutsideBorder, const bool Chosen)
+bool CellEngineOpenGLVisualiser::RenderObject(const CellEngineAtom& AtomObject, const Particle& ParticleObject, const vmath::mat4& ViewMatrix, const bool CountNewPosition, const bool DrawCenter, const bool DrawOutsideBorder, const bool Chosen, const float RadiusOfTheThingBeingTested)
 {
     bool FinalVisibilityInModelWorld{};
 
@@ -557,7 +557,7 @@ bool CellEngineOpenGLVisualiser::RenderObject(const CellEngineAtom& AtomObject, 
 
         vmath::mat4 ModelMatrix = vmath::translate(AtomPosition.X() - CellEngineConfigDataObject.CameraXPosition - Center.X(), AtomPosition.Y() - CellEngineConfigDataObject.CameraYPosition - Center.Y(), AtomPosition.Z() - CellEngineConfigDataObject.CameraZPosition - Center.Z());
 
-        FinalVisibilityInModelWorld = CreateUniformBlockForVertexShader(AtomPosition, CellEngineUseful::GetVMathVec3FromVector3ForColor(GetColor<CellEngineAtom>(AtomObject, ParticleObject, Chosen)), ViewMatrix, ModelMatrix, CountNewPosition, DrawCenter, DrawOutsideBorder, true);
+        FinalVisibilityInModelWorld = CreateUniformBlockForVertexShader(AtomPosition, CellEngineUseful::GetVMathVec3FromVector3ForColor(GetColor<CellEngineAtom>(AtomObject, ParticleObject, Chosen)), ViewMatrix, ModelMatrix, CountNewPosition, DrawCenter, DrawOutsideBorder, true, RadiusOfTheThingBeingTested);
     }
     CATCH("rendering object for data for cell visualization")
 
@@ -577,6 +577,12 @@ inline void CellEngineOpenGLVisualiser::SetAutomaticParametersForRendering()
                     CellEngineConfigDataObject.LoadOfAtomsStepX = CellEngineConfigDataObject.LoadOfAtomsStepY = CellEngineConfigDataObject.LoadOfAtomsStepZ = CellEngineConfigDataObject.LoadOfAtomsStep = 2;
                     if (CellEngineConfigDataObject.RenderZAxWithDensity1 == true)
                         CellEngineConfigDataObject.LoadOfAtomsStepZ = CellEngineConfigDataObject.LoadOfAtomsStep - 1;
+
+                    // [V40 2027-01] the chromosome is a thread of more than two million voxels and it is taken straight from the list of
+                    // particles, where the step above does not reach it. Seen from outside, every ninth nucleotide is enough.
+                    // [V40corrected] only while the program is allowed to choose it - a number chosen by hand in the menu is left alone
+                    if (CellEngineConfigDataObject.AutomaticChangeOfLoadOfNucleotidesStep == true)
+                        CellEngineConfigDataObject.LoadOfNucleotidesOfDNAAndRNAStep = 7;
                 }
                 else
                     CellEngineConfigDataObject.LoadOfAtomsStep = 4;
@@ -585,7 +591,12 @@ inline void CellEngineOpenGLVisualiser::SetAutomaticParametersForRendering()
         else
         {
             if (CellEngineConfigDataObject.AutomaticChangeOfLoadAtomsStep == true)
+            {
                 CellEngineConfigDataObject.LoadOfAtomsStep = 1;
+                // [V40 2027-01] near the cell every nucleotide is drawn again, again only while the program is allowed to choose it
+                if (CellEngineConfigDataObject.AutomaticChangeOfLoadOfNucleotidesStep == true)
+                    CellEngineConfigDataObject.LoadOfNucleotidesOfDNAAndRNAStep = 1;
+            }
         }
     }
     CATCH("setting automatic parameters for rendering")
@@ -665,11 +676,28 @@ void CellEngineOpenGLVisualiser::ComputeInShaderCopyParticlesAndAtomsDataToGPUMe
 
         const auto start_time112 = chrono::high_resolution_clock::now();
 
-        glBindBuffer(GL_SHADER_STORAGE_BUFFER, ParticleSSBO);
-        glBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, ParticlesOffsetTotal * sizeof(GPUParticle), GPUParticles.data());
+        // [V40corrected 2027-01] THE TABLE OF PARTICLES MUST BE CLEANED PAST THE END OF WHAT THIS FRAME WROTE.
+        //
+        // The compute shader is dispatched in whole groups of 256 threads, (ParticlesOffsetTotal + 255) / 256 of them, so the last group has up
+        // to 255 threads with nothing of this frame to do. The shader guards only with "ParticleId >= ParticlesIn.length()", and that length is
+        // the LENGTH OF THE WHOLE BUFFER - ten million - not the number of particles written this frame. Those spare threads therefore pick up
+        // particles left in the buffer by an EARLIER frame and draw them at whatever place those old particles point to. That is the drawing
+        // outside the cell: objects from a frame that is gone.
+        //
+        // The tail up to the end of the last group is cleared and sent together with the rest, so those threads find particles with no atoms and
+        // draw nothing at all.
+        const uint32_t NumberOfParticlesSentToTheCard = std::min<uint32_t>(((ParticlesOffsetTotal + 255) / 256) * 256, static_cast<uint32_t>(GPUParticles.size()));
 
+        for (uint32_t IndexOfParticleInTheTail = ParticlesOffsetTotal; IndexOfParticleInTheTail < NumberOfParticlesSentToTheCard; IndexOfParticleInTheTail++)
+            GPUParticles[IndexOfParticleInTheTail] = GPUParticle{};
+
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, ParticleSSBO);
+        glBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, NumberOfParticlesSentToTheCard * sizeof(GPUParticle), GPUParticles.data());
+
+        // and the atoms were sent ONE SHORT - with AtomOffsetTotal - 1 the last atom of the frame was never sent and kept whatever an earlier
+        // frame had left in its place, and on a frame with nothing to draw at all the subtraction wrapped round to a gigantic size
         glBindBuffer(GL_SHADER_STORAGE_BUFFER, AtomSSBO);
-        glBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, (AtomOffsetTotal - 1) * sizeof(GPUAtom), GPUAtoms.data());
+        glBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, AtomOffsetTotal * sizeof(GPUAtom), GPUAtoms.data());
 
         const auto stop_time112 = chrono::high_resolution_clock::now();
 
@@ -900,6 +928,21 @@ void CellEngineOpenGLVisualiser::SetVisibilityOfParticlesExcept(const UnsignedIn
         ParticlesKindsManagerObject.GetGraphicParticleKind(ParticleKindId).Visible = !VisibleParam;
     }
     CATCH("setting visibility of particles except")
+}
+
+// [V39 2027-01] EVERYTHING VISIBLE EXCEPT THE NUCLEIC ACIDS NAMED - the opposite of SetVisibilityOfParticlesExcept, which leaves only ONE kind
+// visible. Here every kind is made visible first and then the DNA, or the RNA, or both, are hidden again.
+void CellEngineOpenGLVisualiser::SetVisibilityOfAllParticlesExceptNucleicAcids(const bool HideDNA, const bool HideRNA)
+{
+    try
+    {
+        SetVisibilityOfAllParticles(true);
+
+        for (auto& ParticleKindObject : ParticlesKindsManagerObject.ParticlesKinds)
+            if ((HideDNA == true && CellEngineUseful::IsDNA(ParticleKindObject.first) == true) || (HideRNA == true && CellEngineUseful::IsRNA(ParticleKindObject.first) == true))
+                ParticleKindObject.second.GraphicData.Visible = false;
+    }
+    CATCH("setting visibility of all particles except the nucleic acids")
 }
 
 void CellEngineOpenGLVisualiser::OnKey(const int Key, const int Action)

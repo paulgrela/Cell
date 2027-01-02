@@ -792,7 +792,8 @@ ChromosomeChainParameters CellEngineChromosomeChainGenerator::GetParametersForVo
         // 10.4, 10.9 and 11.4 fall into the voxels 10, 10 and 11, so two nucleotides which follow one another still share a voxel and one of
         // them is pushed aside - 12 per cent of them were. The step is therefore ONE AND A HALF VOXELS, which leaves enough room that rounding
         // to whole voxels cannot bring two neighbours together.
-        constexpr double NumberOfVoxelsOfAdvancePerBasePair = 1.5;
+        // [V35 2027-01] it comes from the configuration now, and its default is ONE voxel, so that the chain really touches
+        const double NumberOfVoxelsOfAdvancePerBasePair = CellEngineConfigDataObject.NumberOfVoxelsOfAdvanceOfChromosomePerBasePair;
 
         ParametersOfChain.BeadSpacingInNm = 10.0 * NumberOfVoxelsOfAdvancePerBasePair * NanometresPerVoxel;
         // The thread must not be allowed to pass too close to itself. The two strands wind around the axis at half a voxel, so the thread is

@@ -1,4 +1,5 @@
 
+#include <limits>
 #include <omp.h>
 #include "../Common/Compilation/ConditionalCompilationConstants.h"
 
@@ -130,12 +131,28 @@ void CellEngineOpenGLVisualiserOfVoxelSimulationSpace::GenerateVoxelsForGPUParal
         {
             GPUParticle GPUParticleObject;
 
-            GPUParticleObject.AtomOffset = AtomOffsetInSectors[MainPosX][MainPosY][MainPosZ];
-            GPUParticleObject.AtomCount = (AtomsCounter + 1);
+            // [V40 2027-01] THE COUNT MUST BE THE NUMBER OF ATOMS REALLY WRITTEN, AND IT WAS ONE TOO MANY.
+            //
+            // Only AtomsCounter atoms were put into GPUAtomsInSectors for this particle - the branch which closes a particle writes no atom of
+            // its own. Claiming AtomsCounter + 1 made every particle ask the card for one atom that was never written, and the offset of the
+            // sector ran one further ahead for every particle closed in it. After K particles the offsets of that sector were K atoms past the
+            // truth, so each particle read the atoms of the one after it and the last ones read past the end of the sector altogether - which is
+            // why blobs appeared in places where nothing stands, outside the wall of the cell.
+            //
+            // The merge which follows advances AtomOffsetTotal by GPUAtomsInSectors[...].size(), the REAL number, so the two only agree when the
+            // count here is AtomsCounter. The serial GenerateVoxelsForGPU always used AtomsCounter; only this parallel one differed.
+            // An EMPTY particle is not written at all. The condition above closes a particle not only when the voxel changes but also on the
+            // last plane of the sector in any direction, and there it fires for voxel after voxel with nothing counted in between - measured on
+            // a real cell, 50879 of 74640 particles written were empty ones. They draw nothing, but they fill the table the card must walk.
+            if (AtomsCounter > 0)
+            {
+                GPUParticleObject.AtomOffset = AtomOffsetInSectors[MainPosX][MainPosY][MainPosZ];
+                GPUParticleObject.AtomCount = AtomsCounter;
 
-            GPUParticlesInSectors[MainPosX][MainPosY][MainPosZ].emplace_back(std::move(GPUParticleObject));
+                GPUParticlesInSectors[MainPosX][MainPosY][MainPosZ].emplace_back(std::move(GPUParticleObject));
 
-            AtomOffsetInSectors[MainPosX][MainPosY][MainPosZ] += (AtomsCounter + 1);
+                AtomOffsetInSectors[MainPosX][MainPosY][MainPosZ] += AtomsCounter;
+            }
 
             AtomsCounter = 0;
         }
@@ -250,6 +267,10 @@ void CellEngineOpenGLVisualiserOfVoxelSimulationSpace::RenderSelectedSpace(const
                             {
                                 Particle& ParticleObject = FoundParticleIter->second;
 
+                                // [V34 2027-01] when the nucleotides are drawn from the list of particles they must not be drawn here as well
+                                if (CellEngineConfigDataObject.DrawParticlesOfDNAAndRNAOfOneVoxelStraightFromTheListOfParticles == true && (SpaceDrawingType == VoxelSpaceDrawingTypes::DrawVoxelSpaceFull || SpaceDrawingType == VoxelSpaceDrawingTypes::DrawVoxelSpaceSelected) && CellEngineUseful::IsDNAorRNA(ParticleObject.ParticleKindId) == true)
+                                    continue;
+
                                 ConvertAtomPosToGraphicCoordinate(TempAtomObject, XStartParam, YStartParam, ZStartParam, PosX, PosY, PosZ, XSizeParam, YSizeParam, ZSizeParam);
 
                                 if (DrawEmptyVoxels == false || SimulationSpaceVoxelObject != 0)
@@ -286,8 +307,201 @@ void CellEngineOpenGLVisualiserOfVoxelSimulationSpace::RenderSelectedSpace(const
                         }
                     }
             }
+
+        // [2027-01-02] THE LAST RUN OF ATOMS OF THIS SECTOR MUST BE CLOSED, OR ITS ATOMS ARE DRAWN WHILE NO PARTICLE POINTS AT THEM.
+        //
+        // A particle is written only when the voxel CHANGES. When the walk of the sector comes to its end, whatever has been counted since the
+        // last change has no particle written for it at all - measured on a real cell, 2246 atoms in 25 sectors, the worst sector 1349 of them.
+        //
+        // Those atoms are in the table, so they are counted in AtomOffsetTotal, and the drawing renders every atom from 0 to AtomOffsetTotal.
+        // But the compute shader writes a place in the output only for atoms that some particle points at, so these ones are DRAWN CARRYING
+        // WHATEVER AN EARLIER FRAME LEFT IN THEIR PLACE - their old position, their old colour. That is the rubbish standing where the cell
+        // used to be. It grows as the observer moves away, because fewer atoms are written and more of the old ones are left untouched, and it
+        // disappears on moving closer, because then there are enough new atoms to write over all of them.
+        //
+        // Closing the run here gives every atom a particle, so every place in the output is written afresh on every frame.
+        if (AtomsCounter > 0)
+        {
+            const SimulationSpaceVoxel AVoxelWhichCannotBeTheLastOne = std::numeric_limits<SimulationSpaceVoxel>::max();
+
+            if ((SpaceDrawingType == VoxelSpaceDrawingTypes::DrawVoxelSpaceFull && CellEngineConfigDataObject.ViewPositionZ <= CellEngineConfigDataObject.Distance + 700 || (CellEngineConfigDataObject.ViewPositionZ > CellEngineConfigDataObject.Distance + 700 && CellEngineConfigDataObject.RenderCellWithParallelCPUComputing == false)) || SpaceDrawingType == VoxelSpaceDrawingTypes::DrawVoxelSpaceSelected)
+                GenerateVoxelsForGPU(AVoxelWhichCannotBeTheLastOne, AVoxelWhichCannotBeTheLastOne - 1, AtomsCounter, TempAtomObject, Particle());
+            else
+            if (SpaceDrawingType == VoxelSpaceDrawingTypes::DrawVoxelSpaceFull && CellEngineConfigDataObject.ViewPositionZ > CellEngineConfigDataObject.Distance + 700)
+                GenerateVoxelsForGPUParallel(0, 0, 0, 0, 0, 0, XStartParam / XSizeParam, YStartParam / YSizeParam, ZStartParam / ZSizeParam, AVoxelWhichCannotBeTheLastOne, AVoxelWhichCannotBeTheLastOne - 1, AtomsCounter, TempAtomObject, Particle());
+        }
     }
     CATCH("rendering selected voxel simulation space")
+}
+
+// [V34 2027-01] HALF OF THE LONGEST LINE ACROSS ONE BLOCK OF VOXELS, in the coordinates in which the drawing judges what is visible.
+//
+// WHY IT IS NEEDED. The full drawing of the voxel space walks the space in blocks of 64 voxels, and for each block it builds ONE test point and
+// asks whether that point is visible. Until now the point was the block's CORNER and the question was asked about the point alone, so a block
+// was thrown away whole whenever its corner fell outside - although most of the block was plainly in view. A ribosome sits inside one block and
+// so vanished whole or stayed whole, but the chromosome is ONE THREAD which crosses the whole cell and therefore crosses many blocks, so it was
+// shown in the blocks which happened to pass and was missing in between: the thread appeared cut into slices. The step which draws every second
+// voxel has nothing to do with it, because it is applied INSIDE a block, long after the block has been kept or thrown away.
+//
+// The cure is to ask the question about the block and not about a point of it: the test point is moved to the MIDDLE of the block, and every
+// limit is widened by this radius, so that a block is kept whenever ANY part of it could be seen.
+static float GetRadiusOfOneBlockOfVoxelsInGraphicsCoordinates()
+{
+    // [V36 2027-01] zero unless the switch asks for the whole block to be judged, and zero is exactly the old behaviour
+    return CellEngineConfigDataObject.JudgeTheWholeBlockOfVoxelsAndNotOnlyItsCorner == false ? 0.0f : 0.5f * std::sqrt(3.0f) * static_cast<float>(StepSizeXInSectors) * CellEngineConfigDataObject.DivisionFactorForSimulationSpace;
+}
+
+// [V36 2027-01] the point by which a block is judged: its corner as it always was, or its middle when the switch asks for it
+static UnsignedInt GetPositionOfTheBlockToJudgeItBy(const UnsignedInt PositionOfTheCornerOfTheBlock)
+{
+    return CellEngineConfigDataObject.JudgeTheWholeBlockOfVoxelsAndNotOnlyItsCorner == false ? PositionOfTheCornerOfTheBlock : PositionOfTheCornerOfTheBlock + StepSizeXInSectors / 2;
+}
+
+// [V34 2027-01] DRAWS EVERY NUCLEOTIDE OF DNA AND OF RNA WHICH OCCUPIES ONE VOXEL, STRAIGHT FROM THE LIST OF PARTICLES.
+//
+// The walk of the grid of voxels cannot show a thread one voxel thick: it keeps or throws away a whole block of 64 voxels on the strength of one
+// test, and inside a block it looks only at every second voxel in each direction, which is one voxel in eight. A ribosome of thirty three
+// thousand voxels survives both and still looks like a ball; a chromosome one voxel thick does not survive either. Drawn from the list of
+// particles there is no block and no step at all: every nucleotide is shown, and the thread is whole and continuous.
+//
+// The cost does not depend on the size of the space but only on how many such particles there are, and each of them gives exactly one voxel.
+void CellEngineOpenGLVisualiserOfVoxelSimulationSpace::DrawParticlesOfDNAAndRNAOfOneVoxelStraightFromTheListOfParticles(const vmath::mat4& ViewMatrix)
+{
+    try
+    {
+        CellEngineAtom TempAtomObject;
+
+        // [V36 2027-01] THE SAME SECTOR CULLING AS THE WALK OF THE GRID, SO THAT ONLY THE DNA WHICH CAN BE SEEN IS DRAWN.
+        //
+        // Drawn without it, all the nucleotides of the chromosome went to the card every single frame, whichever way the camera looked, and that
+        // is what made the drawing slow. The blocks of 64 voxels are judged ONCE here, exactly as the walk of the grid judges them, and then each
+        // nucleotide is kept or dropped by the block it stands in - one division and one look into a small table. Inside a block which is kept,
+        // EVERY nucleotide is drawn, with no step of 2 and no hole, which is the whole point of drawing them from the list.
+        bool TheBlockCanBeSeen[MaxNumberOfSectors][MaxNumberOfSectors][MaxNumberOfSectors];
+
+        CellEngineAtom TempAtomObjectForJudgingABlock;
+
+        // [V42 2027-01] THE SELECTED SPACE TAKES ITS NUCLEOTIDES FROM THE LIST TOO.
+        //
+        // When only a box of the space is drawn, the blocks of 64 voxels have nothing to say: the box itself is the whole of what is shown, and
+        // the coordinates handed to the card are measured from the corner of the box and not from the corner of the space. So for the selected
+        // space every block is taken as seen, and each voxel is kept or dropped by the walls of the box instead. The corner of the box and the
+        // three widths are the very ones the walk of the grid is given a few lines below, so that the nucleotides stand exactly where the rest
+        // of the particles of the same box stand.
+        const bool TheSelectedSpaceIsBeingDrawn = (SpaceDrawingType == VoxelSpaceDrawingTypes::DrawVoxelSpaceSelected);
+
+        UnsignedInt SubStartPos = 0;
+        if (CellEngineConfigDataObject.SelectedSpaceStartParametersDrawTypesObject == CellEngineConfigData::SelectedSpaceStartParametersDrawTypes::DrawFromCenter)
+            SubStartPos = SelectionSizeX / 2;
+
+        const UnsignedInt BoxStartX = SelectionStartXPos - SubStartPos, BoxStartY = SelectionStartYPos - SubStartPos, BoxStartZ = SelectionStartZPos - SubStartPos;
+        const UnsignedInt BoxSizeX = SelectionSizeX, BoxSizeY = SelectionSizeY, BoxSizeZ = SelectionSizeY;
+
+        for (UnsignedInt BlockX = 0; BlockX < MaxNumberOfSectors; BlockX++)
+            for (UnsignedInt BlockY = 0; BlockY < MaxNumberOfSectors; BlockY++)
+                for (UnsignedInt BlockZ = 0; BlockZ < MaxNumberOfSectors; BlockZ++)
+                {
+                    if (TheSelectedSpaceIsBeingDrawn == true)
+                    {
+                        TheBlockCanBeSeen[BlockX][BlockY][BlockZ] = true;
+                        continue;
+                    }
+
+                    TempAtomObjectForJudgingABlock.SetAtomPositionsData(CellEngineVoxelSimulationSpace::ConvertToGraphicsCoordinate(GetPositionOfTheBlockToJudgeItBy(BlockX * StepSizeXInSectors)), CellEngineVoxelSimulationSpace::ConvertToGraphicsCoordinate(GetPositionOfTheBlockToJudgeItBy(BlockY * StepSizeYInSectors)), CellEngineVoxelSimulationSpace::ConvertToGraphicsCoordinate(GetPositionOfTheBlockToJudgeItBy(BlockZ * StepSizeZInSectors)));
+
+                    TheBlockCanBeSeen[BlockX][BlockY][BlockZ] = RenderObject(TempAtomObjectForJudgingABlock, Particle(), ViewMatrix, true, false, true, false, GetRadiusOfOneBlockOfVoxelsInGraphicsCoordinates());
+                }
+
+        UnsignedInt AtomsCounter = 0;
+        SimulationSpaceVoxel LastSimulationSpaceVoxel = CellEngineParticlesVoxelsOperations::GetZeroSimulationSpaceVoxel();
+
+        // [V36 2027-01] THE WHOLE CHAIN IS GIVEN TO THE CARD AS **ONE** PARTICLE, AND NOT AS A MILLION PARTICLES OF ONE ATOM EACH.
+        //
+        // A GPUParticle holds nothing but where its atoms begin and how many there are - the COLOUR sits on each atom. So there is no reason at
+        // all for every nucleotide to be a particle of its own, and every reason for it not to be: a million and a half particles of one atom
+        // each is work the card must do a million and a half times over, where one particle of a million and a half atoms is work it does once.
+        // Each nucleotide keeps its own colour, and picking still names the single nucleotide, because both of those live on the atom.
+        const SimulationSpaceVoxel IdOfTheRunWhichHoldsTheWholeChain = std::numeric_limits<SimulationSpaceVoxel>::max();
+
+        bool TheRunWhichHoldsTheWholeChainIsOpen = false;
+
+        // [V40 2027-01] the nucleotides have a step of their own, because the step of the walk of the grid never reaches them here
+        const UnsignedInt StepBetweenTheNucleotidesDrawn = std::max(UnsignedInt{ 1 }, CellEngineConfigDataObject.LoadOfNucleotidesOfDNAAndRNAStep);
+
+        UnsignedInt NumberOfNucleotidesLookedAt = 0;
+
+        CellEngineDataFileObjectPointer->ForEachParticleInEverySector([this, &TempAtomObject, &AtomsCounter, &LastSimulationSpaceVoxel, &TheBlockCanBeSeen, &TheRunWhichHoldsTheWholeChainIsOpen, IdOfTheRunWhichHoldsTheWholeChain, StepBetweenTheNucleotidesDrawn, &NumberOfNucleotidesLookedAt, TheSelectedSpaceIsBeingDrawn, BoxStartX, BoxStartY, BoxStartZ, BoxSizeX, BoxSizeY, BoxSizeZ](Particle& ParticleObject)
+        {
+            if (CellEngineUseful::IsDNAorRNA(ParticleObject.ParticleKindId) == false)
+                return;
+
+            if (ParticlesKindsManagerObject.GetGraphicParticleKind(ParticleObject.ParticleKindId).Visible == false)
+                return;
+
+            if (ParticleObject.ListOfVoxels.empty() == true)
+                return;
+
+            // [V40 2027-01] every Nth nucleotide of the chain is drawn, and the others are passed over
+            if (NumberOfNucleotidesLookedAt++ % StepBetweenTheNucleotidesDrawn != 0)
+                return;
+
+            // the block this nucleotide stands in decides, exactly as it does for everything else - but only when the whole space is drawn
+            if (TheSelectedSpaceIsBeingDrawn == false)
+            {
+                const UnsignedInt BlockX = ParticleObject.ListOfVoxels[0].X / StepSizeXInSectors, BlockY = ParticleObject.ListOfVoxels[0].Y / StepSizeYInSectors, BlockZ = ParticleObject.ListOfVoxels[0].Z / StepSizeZInSectors;
+
+                if (BlockX >= MaxNumberOfSectors || BlockY >= MaxNumberOfSectors || BlockZ >= MaxNumberOfSectors || TheBlockCanBeSeen[BlockX][BlockY][BlockZ] == false)
+                    return;
+            }
+
+            SetParticleParametersToDraw(TempAtomObject, ParticleObject);
+
+            // the run which holds the whole chain is opened once, by closing whatever run the walk of the grid left behind
+            if (TheRunWhichHoldsTheWholeChainIsOpen == false)
+            {
+                GenerateVoxelsForGPU(IdOfTheRunWhichHoldsTheWholeChain, LastSimulationSpaceVoxel, AtomsCounter, TempAtomObject, ParticleObject);
+
+                LastSimulationSpaceVoxel = IdOfTheRunWhichHoldsTheWholeChain;
+                TheRunWhichHoldsTheWholeChainIsOpen = true;
+            }
+
+            for (const auto& VoxelOfParticle : ParticleObject.ListOfVoxels)
+            {
+                if (TheSelectedSpaceIsBeingDrawn == true)
+                {
+                    if (VoxelOfParticle.X < BoxStartX || VoxelOfParticle.X >= BoxStartX + BoxSizeX || VoxelOfParticle.Y < BoxStartY || VoxelOfParticle.Y >= BoxStartY + BoxSizeY || VoxelOfParticle.Z < BoxStartZ || VoxelOfParticle.Z >= BoxStartZ + BoxSizeZ)
+                        continue;
+
+                    ConvertAtomPosToGraphicCoordinate(TempAtomObject, BoxStartX, BoxStartY, BoxStartZ, VoxelOfParticle.X, VoxelOfParticle.Y, VoxelOfParticle.Z, BoxSizeX, BoxSizeY, BoxSizeZ);
+                }
+                else
+                    ConvertAtomPosToGraphicCoordinate(TempAtomObject, 0, 0, 0, VoxelOfParticle.X, VoxelOfParticle.Y, VoxelOfParticle.Z, 0, 0, 0);
+
+                GenerateVoxelsForGPU(IdOfTheRunWhichHoldsTheWholeChain, LastSimulationSpaceVoxel, AtomsCounter, TempAtomObject, ParticleObject);
+            }
+        });
+
+        // and the run which holds the whole chain is closed once, at the end
+        if (TheRunWhichHoldsTheWholeChainIsOpen == true)
+            GenerateVoxelsForGPU(IdOfTheRunWhichHoldsTheWholeChain - 1, IdOfTheRunWhichHoldsTheWholeChain, AtomsCounter, TempAtomObject, Particle());
+    }
+    CATCH("drawing the nucleotides of dna and rna of one voxel straight from the list of particles")
+}
+
+
+// [V35 2027-01] is there anything at all left for the walk of the grid to draw?
+//
+// When the nucleotides are taken from the list of particles and nothing BUT dna and rna is set to be visible - which is what the choice ONLY DNA
+// does - the walk of the grid reads every voxel of the space, finds the particle in each one, sees that it is not visible or that it is a
+// nucleotide already drawn, and throws the work away. At 1024 voxels with a step of 2 that is one hundred and thirty four MILLION voxels read for
+// nothing, every single frame. Here it is asked once whether anything remains for the walk to do, and if nothing does the walk is not made.
+static bool IsAnythingButDNAAndRNASetToBeVisible()
+{
+    for (const auto& ParticleKindObject : ParticlesKindsManagerObject.ParticlesKinds)
+        if (CellEngineUseful::IsDNAorRNA(ParticleKindObject.first) == false && ParticlesKindsManagerObject.GetGraphicParticleKind(ParticleKindObject.first).Visible == true)
+            return true;
+
+    return false;
 }
 
 void CellEngineOpenGLVisualiserOfVoxelSimulationSpace::RenderSpace(const vmath::mat4& ViewMatrix)
@@ -296,13 +510,16 @@ void CellEngineOpenGLVisualiserOfVoxelSimulationSpace::RenderSpace(const vmath::
     {
         AtomTotalIndex = 0;
 
+        // [V35 2027-01] the walk of the grid is not made at all when the list of particles already gives everything which is to be seen
+        const bool TheWalkOfTheGridHasNothingToDraw = CellEngineConfigDataObject.DrawParticlesOfDNAAndRNAOfOneVoxelStraightFromTheListOfParticles == true && DrawEmptyVoxels == false && IsAnythingButDNAAndRNASetToBeVisible() == false;
+
         CellEngineAtom TempAtomObject;
 
         UnsignedInt NumberOfRenderedSelectedSpaces = 0;
 
         DEBUG_LOG_GRAPHICS(LoggersManagerObject.LogOnlyToConsole(STREAM("P = " << SelectionStartXPos << " " << SelectionStartYPos << " " << SelectionStartZPos << " " << SelectionStepX << " " << SelectionStepY << " " << SelectionStepZ << " " << SelectionSizeX << " " << SelectionSizeY << " " << SelectionSizeZ));)
 
-        if (SpaceDrawingType == VoxelSpaceDrawingTypes::DrawVoxelSpaceFull && (CellEngineConfigDataObject.ViewPositionZ <= CellEngineConfigDataObject.Distance + 700 || (CellEngineConfigDataObject.ViewPositionZ > CellEngineConfigDataObject.Distance + 700 && CellEngineConfigDataObject.RenderCellWithParallelCPUComputing == false)))
+        if (TheWalkOfTheGridHasNothingToDraw == false && SpaceDrawingType == VoxelSpaceDrawingTypes::DrawVoxelSpaceFull && (CellEngineConfigDataObject.ViewPositionZ <= CellEngineConfigDataObject.Distance + 700 || (CellEngineConfigDataObject.ViewPositionZ > CellEngineConfigDataObject.Distance + 700 && CellEngineConfigDataObject.RenderCellWithParallelCPUComputing == false)))
         {
             const auto start_time111 = chrono::high_resolution_clock::now();
 
@@ -310,11 +527,12 @@ void CellEngineOpenGLVisualiserOfVoxelSimulationSpace::RenderSpace(const vmath::
                 for (UnsignedInt PosY = SelectionStartYPos; PosY < SelectionSizeY; PosY += SelectionStepY)
                     for (UnsignedInt PosZ = SelectionStartZPos; PosZ < SelectionSizeZ; PosZ += SelectionStepZ)
                     {
-                        TempAtomObject.SetAtomPositionsData(CellEngineVoxelSimulationSpace::ConvertToGraphicsCoordinate(PosX), CellEngineVoxelSimulationSpace::ConvertToGraphicsCoordinate(PosY), CellEngineVoxelSimulationSpace::ConvertToGraphicsCoordinate(PosZ));
+                        // [V34 2027-01] the MIDDLE of the block of 64 voxels, not its corner, and the block's own radius given to the test
+                        TempAtomObject.SetAtomPositionsData(CellEngineVoxelSimulationSpace::ConvertToGraphicsCoordinate(GetPositionOfTheBlockToJudgeItBy(PosX)), CellEngineVoxelSimulationSpace::ConvertToGraphicsCoordinate(GetPositionOfTheBlockToJudgeItBy(PosY)), CellEngineVoxelSimulationSpace::ConvertToGraphicsCoordinate(GetPositionOfTheBlockToJudgeItBy(PosZ)));
 
-                        if (RenderObject(TempAtomObject, Particle(), ViewMatrix, true, false, true, false) == true)
+                        if (RenderObject(TempAtomObject, Particle(), ViewMatrix, true, false, true, false, GetRadiusOfOneBlockOfVoxelsInGraphicsCoordinates()) == true)
                         {
-                            RenderSelectedSpace(PosX, PosY, PosZ, CellEngineConfigDataObject.LoadOfAtomsStep, CellEngineConfigDataObject.LoadOfAtomsStep, CellEngineConfigDataObject.LoadOfAtomsStep, 64, 64, 64, TempAtomObject);
+                            RenderSelectedSpace(PosX, PosY, PosZ, CellEngineConfigDataObject.LoadOfAtomsStep, CellEngineConfigDataObject.LoadOfAtomsStep, CellEngineConfigDataObject.LoadOfAtomsStep, StepSizeXInSectors, StepSizeYInSectors, StepSizeZInSectors, TempAtomObject);
                             NumberOfRenderedSelectedSpaces++;
                         }
                     }
@@ -324,7 +542,7 @@ void CellEngineOpenGLVisualiserOfVoxelSimulationSpace::RenderSpace(const vmath::
             CellEngineGraphicsExecutionMeasureTimeStatisticsData::ExecutionDurationTimeForPreparingParticlesForDrawingByCPUComputationsPhase1 += chrono::duration(stop_time111 - start_time111);
         }
         else
-        if (SpaceDrawingType == VoxelSpaceDrawingTypes::DrawVoxelSpaceFull && (CellEngineConfigDataObject.RenderCellWithParallelCPUComputing == true && CellEngineConfigDataObject.ViewPositionZ > CellEngineConfigDataObject.Distance + 700))
+        if (TheWalkOfTheGridHasNothingToDraw == false && SpaceDrawingType == VoxelSpaceDrawingTypes::DrawVoxelSpaceFull && (CellEngineConfigDataObject.RenderCellWithParallelCPUComputing == true && CellEngineConfigDataObject.ViewPositionZ > CellEngineConfigDataObject.Distance + 700))
         {
             for (UnsignedInt PosX = 0; PosX < MaxNumberOfSectors; PosX++)
                 for (UnsignedInt PosY = 0; PosY < MaxNumberOfSectors; PosY++)
@@ -344,9 +562,10 @@ void CellEngineOpenGLVisualiserOfVoxelSimulationSpace::RenderSpace(const vmath::
                 for (UnsignedInt PosY = 0; PosY < MaxNumberOfSectors; PosY++)
                     for (UnsignedInt PosZ = 0; PosZ < MaxNumberOfSectors; PosZ++)
                     {
-                        TempAtomObjectInSectors[PosX][PosY][PosZ].SetAtomPositionsData(CellEngineVoxelSimulationSpace::ConvertToGraphicsCoordinate(PosX * StepSizeXInSectors), CellEngineVoxelSimulationSpace::ConvertToGraphicsCoordinate(PosY * StepSizeYInSectors), CellEngineVoxelSimulationSpace::ConvertToGraphicsCoordinate(PosZ * StepSizeZInSectors));
+                        // [V34 2027-01] the MIDDLE of the block of 64 voxels, not its corner, and the block's own radius given to the test
+                        TempAtomObjectInSectors[PosX][PosY][PosZ].SetAtomPositionsData(CellEngineVoxelSimulationSpace::ConvertToGraphicsCoordinate(GetPositionOfTheBlockToJudgeItBy(PosX * StepSizeXInSectors)), CellEngineVoxelSimulationSpace::ConvertToGraphicsCoordinate(GetPositionOfTheBlockToJudgeItBy(PosY * StepSizeYInSectors)), CellEngineVoxelSimulationSpace::ConvertToGraphicsCoordinate(GetPositionOfTheBlockToJudgeItBy(PosZ * StepSizeZInSectors)));
 
-                        if (RenderObject(TempAtomObjectInSectors[PosX][PosY][PosZ], Particle(), ViewMatrix, true, false, true, false) == true)
+                        if (RenderObject(TempAtomObjectInSectors[PosX][PosY][PosZ], Particle(), ViewMatrix, true, false, true, false, GetRadiusOfOneBlockOfVoxelsInGraphicsCoordinates()) == true)
                         {
                             RenderSelectedSpace(PosX * StepSizeXInSectors, PosY * StepSizeYInSectors, PosZ * StepSizeZInSectors, CellEngineConfigDataObject.LoadOfAtomsStepX, CellEngineConfigDataObject.LoadOfAtomsStepY, CellEngineConfigDataObject.LoadOfAtomsStepZ, StepSizeXInSectors, StepSizeYInSectors, StepSizeZInSectors, TempAtomObjectInSectors[PosX][PosY][PosZ]);
                             NumberOfRenderedSelectedSpaces++;
@@ -393,6 +612,11 @@ void CellEngineOpenGLVisualiserOfVoxelSimulationSpace::RenderSpace(const vmath::
 
             RenderSelectedSpace(SelectionStartXPos - SubStartPos, SelectionStartYPos - SubStartPos, SelectionStartZPos - SubStartPos, SelectionStepX, SelectionStepY, SelectionStepZ, SelectionSizeX, SelectionSizeY, SelectionSizeY, TempAtomObject);
         }
+
+        // [V34 2027-01] after the walk of the grid, because it appends to the same buffers
+        // [V42 2027-01] for the selected box as well, and not only for the whole space
+        if (CellEngineConfigDataObject.DrawParticlesOfDNAAndRNAOfOneVoxelStraightFromTheListOfParticles == true && (SpaceDrawingType == VoxelSpaceDrawingTypes::DrawVoxelSpaceFull || SpaceDrawingType == VoxelSpaceDrawingTypes::DrawVoxelSpaceSelected))
+            DrawParticlesOfDNAAndRNAOfOneVoxelStraightFromTheListOfParticles(ViewMatrix);
 
         DEBUG_LOG_GRAPHICS(LoggersManagerObject.Log(STREAM("NumberOfRenderedSelectedSpaces = " << NumberOfRenderedSelectedSpaces));)
     }

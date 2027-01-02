@@ -71,6 +71,8 @@ private:
     void GenerateVoxelsForGPUParallel(UnsignedInt PosXParam, UnsignedInt XEndParam, UnsignedInt PosYParam, UnsignedInt YEndParam, UnsignedInt PosZParam, UnsignedInt ZEndParam, UnsignedInt MainPosX, UnsignedInt MainPosY, UnsignedInt MainPosZ, SimulationSpaceVoxel SimulationSpaceVoxelObject, SimulationSpaceVoxel LastSimulationSpaceVoxel, UnsignedInt& AtomsCounter, const CellEngineAtom& TempAtomObject, const Particle& ParticleObject);
     void GenerateVoxelsForGPU(SimulationSpaceVoxel SimulationSpaceVoxelObject, SimulationSpaceVoxel LastSimulationSpaceVoxel, UnsignedInt& AtomsCounter, const CellEngineAtom& TempAtomObject, const Particle& ParticleObject);
     void RenderSelectedSpace(UnsignedInt XStartParam, UnsignedInt YStartParam, UnsignedInt ZStartParam, UnsignedInt XStepParam, UnsignedInt YStepParam, UnsignedInt ZStepParam, UnsignedInt XSizeParam, UnsignedInt YSizeParam, UnsignedInt ZSizeParam, CellEngineAtom& TempAtomObject);
+    // [V34 2027-01] draws every nucleotide of DNA and of RNA which occupies one voxel, straight from the list of particles
+    void DrawParticlesOfDNAAndRNAOfOneVoxelStraightFromTheListOfParticles(const vmath::mat4& ViewMatrix);
 protected:
     void RenderSpace(const vmath::mat4& ViewMatrix) override;
 protected:

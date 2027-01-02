@@ -246,6 +246,46 @@ void CellEngineConfigurationFileReaderWriter::ReadCellConfigurationFile(const ch
 
                         CellEngineConfigDataObject.DrawBondsBetweenAtoms = CellStatePropertyTreeElement.get<bool>("DrawBondsBetweenAtoms");
 
+                        // [V35 2027-01]
+                        if (CellStatePropertyTreeElement.get_child_optional("RadiusOfBackboneOfDoubleHelixInNm"))
+                            CellEngineConfigDataObject.RadiusOfBackboneOfDoubleHelixInNm = CellStatePropertyTreeElement.get<double>("RadiusOfBackboneOfDoubleHelixInNm");
+
+                        // [V40corrected 2027-01]
+                        if (CellStatePropertyTreeElement.get_child_optional("AutomaticChangeOfLoadOfNucleotidesStep"))
+                            CellEngineConfigDataObject.AutomaticChangeOfLoadOfNucleotidesStep = CellStatePropertyTreeElement.get<bool>("AutomaticChangeOfLoadOfNucleotidesStep");
+
+                        // [V40 2027-01]
+                        if (CellStatePropertyTreeElement.get_child_optional("LoadOfNucleotidesOfDNAAndRNAStep"))
+                            CellEngineConfigDataObject.LoadOfNucleotidesOfDNAAndRNAStep = CellStatePropertyTreeElement.get<UnsignedInt>("LoadOfNucleotidesOfDNAAndRNAStep");
+
+                        // [V39 2027-01]
+                        if (CellStatePropertyTreeElement.get_child_optional("TypeOfJoiningTheTwoVoxelsOfOneNucleotide"))
+                            CellEngineConfigDataObject.TypeOfJoiningTheTwoVoxelsOfOneNucleotide = static_cast<CellEngineConfigData::TypesOfJoiningTheTwoVoxelsOfOneNucleotide>(CellStatePropertyTreeElement.get<UnsignedInt>("TypeOfJoiningTheTwoVoxelsOfOneNucleotide"));
+
+                        // [V38 2027-01]
+                        if (CellStatePropertyTreeElement.get_child_optional("TypeOfPlacingNucleotidesInVoxelSpace"))
+                            CellEngineConfigDataObject.TypeOfPlacingNucleotidesInVoxelSpace = static_cast<CellEngineConfigData::TypesOfPlacingNucleotidesInVoxelSpace>(CellStatePropertyTreeElement.get<UnsignedInt>("TypeOfPlacingNucleotidesInVoxelSpace"));
+
+                        if (CellStatePropertyTreeElement.get_child_optional("EveryNucleotideMustTouchTheOneBeforeIt"))
+                            CellEngineConfigDataObject.EveryNucleotideMustTouchTheOneBeforeIt = CellStatePropertyTreeElement.get<bool>("EveryNucleotideMustTouchTheOneBeforeIt");
+
+                        if (CellStatePropertyTreeElement.get_child_optional("EveryNucleotideOfTheChromosomeMustBePlaced"))
+                            CellEngineConfigDataObject.EveryNucleotideOfTheChromosomeMustBePlaced = CellStatePropertyTreeElement.get<bool>("EveryNucleotideOfTheChromosomeMustBePlaced");
+
+                        if (CellStatePropertyTreeElement.get_child_optional("KeepTheChainOfNucleotidesTouchingWhenTheWantedVoxelIsTaken"))
+                            CellEngineConfigDataObject.KeepTheChainOfNucleotidesTouchingWhenTheWantedVoxelIsTaken = CellStatePropertyTreeElement.get<bool>("KeepTheChainOfNucleotidesTouchingWhenTheWantedVoxelIsTaken");
+
+                        if (CellStatePropertyTreeElement.get_child_optional("NumberOfVoxelsOfAdvanceOfChromosomePerBasePair"))
+                            CellEngineConfigDataObject.NumberOfVoxelsOfAdvanceOfChromosomePerBasePair = CellStatePropertyTreeElement.get<double>("NumberOfVoxelsOfAdvanceOfChromosomePerBasePair");
+
+                        // [V36 2027-01]
+                        if (CellStatePropertyTreeElement.get_child_optional("JudgeTheWholeBlockOfVoxelsAndNotOnlyItsCorner"))
+                            CellEngineConfigDataObject.JudgeTheWholeBlockOfVoxelsAndNotOnlyItsCorner = CellStatePropertyTreeElement.get<bool>("JudgeTheWholeBlockOfVoxelsAndNotOnlyItsCorner");
+
+                        // [V34 2027-01]
+                        if (CellStatePropertyTreeElement.get_child_optional("DrawParticlesOfDNAAndRNAOfOneVoxelStraightFromTheListOfParticles"))
+                            CellEngineConfigDataObject.DrawParticlesOfDNAAndRNAOfOneVoxelStraightFromTheListOfParticles = CellStatePropertyTreeElement.get<bool>("DrawParticlesOfDNAAndRNAOfOneVoxelStraightFromTheListOfParticles");
+
                         CellEngineConfigDataObject.CutZ = CellStatePropertyTreeElement.get<float>("CutZ");
                         CellEngineConfigDataObject.Distance = CellStatePropertyTreeElement.get<float>("Distance");
                         CellEngineConfigDataObject.LoadOfAtomsStep = CellStatePropertyTreeElement.get<UnsignedInt>("LoadOfAtomsStep");
@@ -297,6 +337,85 @@ void CellEngineConfigurationFileReaderWriter::ReadCellConfigurationFile(const ch
                         CellEngineConfigDataObject.BackgroundColors[2] = vmath::FromVec4ToVec3(sb7::GetColorVec4FromColorName(CellStatePropertyTreeElement.get<string>("BackgroundColor2")));
                         CellEngineConfigDataObject.BackgroundColors[3] = vmath::FromVec4ToVec3(sb7::GetColorVec4FromColorName(CellStatePropertyTreeElement.get<string>("BackgroundColor3")));
                         CellEngineConfigDataObject.ChosenBackgroundColor = CellStatePropertyTreeElement.get<UnsignedInt>("ChosenBackgroundColor");
+
+                        // [V29 2027-01] THE SETTINGS OF THE GENERATION OF THE WHOLE CELL AND OF THE REACTIONS OF TRANSCRIPTION AND TRANSLATION.
+                        // Until now every one of these lived only as a value written into CellEngineConfigData.h, so changing any of them meant
+                        // building the program again. Each of them may now be written in this file instead. Every one is read only when it is
+                        // really there, so an older configuration file which does not mention them still works exactly as before, and whatever is
+                        // left out simply keeps the value which stands in CellEngineConfigData.h.
+
+                        // whether the generation of the whole cell adds the reactions at all - with these at false NOTHING of transcription or of
+                        // translation is added, and a run shows none of either
+                        if (CellStatePropertyTreeElement.get_child_optional("AddChemicalReactionsOfTranscriptionAndTranslation"))
+                            CellEngineConfigDataObject.AddChemicalReactionsOfTranscriptionAndTranslation = CellStatePropertyTreeElement.get<bool>("AddChemicalReactionsOfTranscriptionAndTranslation");
+                        if (CellStatePropertyTreeElement.get_child_optional("AddChemicalReactionsOfDigestionOfProteinsByProtease"))
+                            CellEngineConfigDataObject.AddChemicalReactionsOfDigestionOfProteinsByProtease = CellStatePropertyTreeElement.get<bool>("AddChemicalReactionsOfDigestionOfProteinsByProtease");
+
+                        // how a ribosome finds where a translation may begin on a messenger: the signal which the small part of the ribosome holds
+                        // on to, how many of its letters must fit, how far from it the start codon may stand, and the carrier of the first amino acid
+                        if (CellStatePropertyTreeElement.get_child_optional("RecognizeStartOfTranslationByShineDalgarnoAndStartCodon"))
+                            CellEngineConfigDataObject.RecognizeStartOfTranslationByShineDalgarnoAndStartCodon = CellStatePropertyTreeElement.get<bool>("RecognizeStartOfTranslationByShineDalgarnoAndStartCodon");
+                        if (CellStatePropertyTreeElement.get_child_optional("SequenceOfShineDalgarno"))
+                            CellEngineConfigDataObject.SequenceOfShineDalgarno = CellStatePropertyTreeElement.get<std::string>("SequenceOfShineDalgarno");
+                        if (CellStatePropertyTreeElement.get_child_optional("SmallestNumberOfLettersOfShineDalgarnoWhichMustFit"))
+                            CellEngineConfigDataObject.SmallestNumberOfLettersOfShineDalgarnoWhichMustFit = CellStatePropertyTreeElement.get<UnsignedInt>("SmallestNumberOfLettersOfShineDalgarnoWhichMustFit");
+                        if (CellStatePropertyTreeElement.get_child_optional("SmallestDistanceFromShineDalgarnoToStartCodon"))
+                            CellEngineConfigDataObject.SmallestDistanceFromShineDalgarnoToStartCodon = CellStatePropertyTreeElement.get<UnsignedInt>("SmallestDistanceFromShineDalgarnoToStartCodon");
+                        if (CellStatePropertyTreeElement.get_child_optional("GreatestDistanceFromShineDalgarnoToStartCodon"))
+                            CellEngineConfigDataObject.GreatestDistanceFromShineDalgarnoToStartCodon = CellStatePropertyTreeElement.get<UnsignedInt>("GreatestDistanceFromShineDalgarnoToStartCodon");
+                        if (CellStatePropertyTreeElement.get_child_optional("GreatestNumberOfLettersToSearchForStartOfTranslation"))
+                            CellEngineConfigDataObject.GreatestNumberOfLettersToSearchForStartOfTranslation = CellStatePropertyTreeElement.get<UnsignedInt>("GreatestNumberOfLettersToSearchForStartOfTranslation");
+                        if (CellStatePropertyTreeElement.get_child_optional("RequireInitiatorTransferRNAForStartOfTranslation"))
+                            CellEngineConfigDataObject.RequireInitiatorTransferRNAForStartOfTranslation = CellStatePropertyTreeElement.get<bool>("RequireInitiatorTransferRNAForStartOfTranslation");
+                        if (CellStatePropertyTreeElement.get_child_optional("NameOfInitiatorTransferRNA"))
+                            CellEngineConfigDataObject.NameOfInitiatorTransferRNA = CellStatePropertyTreeElement.get<std::string>("NameOfInitiatorTransferRNA");
+                        if (CellStatePropertyTreeElement.get_child_optional("NumberOfCopiesOfInitiatorTransferRNAForWholeCell"))
+                            CellEngineConfigDataObject.NumberOfCopiesOfInitiatorTransferRNAForWholeCell = CellStatePropertyTreeElement.get<UnsignedInt>("NumberOfCopiesOfInitiatorTransferRNAForWholeCell");
+
+                        // the ending of a translation: in this organism the three letters UGA name tryptophan and do not stop anything
+                        if (CellStatePropertyTreeElement.get_child_optional("CodonUGACodesTryptophanAsInThisOrganism"))
+                            CellEngineConfigDataObject.CodonUGACodesTryptophanAsInThisOrganism = CellStatePropertyTreeElement.get<bool>("CodonUGACodesTryptophanAsInThisOrganism");
+                        if (CellStatePropertyTreeElement.get_child_optional("NumberOfVoxelsBeyondTheSurfaceOfRibosomeToLookForPlaceForProtein"))
+                            CellEngineConfigDataObject.NumberOfVoxelsBeyondTheSurfaceOfRibosomeToLookForPlaceForProtein = CellStatePropertyTreeElement.get<UnsignedInt>("NumberOfVoxelsBeyondTheSurfaceOfRibosomeToLookForPlaceForProtein");
+
+                        // where a promoter stands: at the place where the copying really begins, as the table of operons gives it, and what to do
+                        // for those operons whose beginning was never measured
+                        if (CellStatePropertyTreeElement.get_child_optional("UseTranscriptionStartSiteAsPositionOfPromoter"))
+                            CellEngineConfigDataObject.UseTranscriptionStartSiteAsPositionOfPromoter = CellStatePropertyTreeElement.get<bool>("UseTranscriptionStartSiteAsPositionOfPromoter");
+                        if (CellStatePropertyTreeElement.get_child_optional("WayOfPlacingPromoterWhenThePlaceOfBeginningWasNeverMeasured"))
+                            CellEngineConfigDataObject.WayOfPlacingPromoterWhenThePlaceOfBeginningWasNeverMeasured = CellStatePropertyTreeElement.get<UnsignedInt>("WayOfPlacingPromoterWhenThePlaceOfBeginningWasNeverMeasured");
+                        if (CellStatePropertyTreeElement.get_child_optional("NumberOfLettersOfLeaderToGiveSuchAnOperon"))
+                            CellEngineConfigDataObject.NumberOfLettersOfLeaderToGiveSuchAnOperon = CellStatePropertyTreeElement.get<UnsignedInt>("NumberOfLettersOfLeaderToGiveSuchAnOperon");
+                        if (CellStatePropertyTreeElement.get_child_optional("RecognizePromotersByBothBoxes"))
+                            CellEngineConfigDataObject.RecognizePromotersByBothBoxes = CellStatePropertyTreeElement.get<bool>("RecognizePromotersByBothBoxes");
+                        if (CellStatePropertyTreeElement.get_child_optional("SequenceOfBox35OfPromoter"))
+                            CellEngineConfigDataObject.SequenceOfBox35OfPromoter = CellStatePropertyTreeElement.get<std::string>("SequenceOfBox35OfPromoter");
+                        if (CellStatePropertyTreeElement.get_child_optional("NumberOfLettersFromStartOfBox35ToStartOfBox10"))
+                            CellEngineConfigDataObject.NumberOfLettersFromStartOfBox35ToStartOfBox10 = CellStatePropertyTreeElement.get<UnsignedInt>("NumberOfLettersFromStartOfBox35ToStartOfBox10");
+                        if (CellStatePropertyTreeElement.get_child_optional("NumberOfLettersTheDistanceBetweenBoxesMayDifferBy"))
+                            CellEngineConfigDataObject.NumberOfLettersTheDistanceBetweenBoxesMayDifferBy = CellStatePropertyTreeElement.get<UnsignedInt>("NumberOfLettersTheDistanceBetweenBoxesMayDifferBy");
+
+                        // how many copies of the small building blocks the whole cell is given at the start
+                        if (CellStatePropertyTreeElement.get_child_optional("RaiseStartingCountsOfNucleotideTriphosphates"))
+                            CellEngineConfigDataObject.RaiseStartingCountsOfNucleotideTriphosphates = CellStatePropertyTreeElement.get<bool>("RaiseStartingCountsOfNucleotideTriphosphates");
+                        if (CellStatePropertyTreeElement.get_child_optional("NumberOfCopiesOfEachNucleotideTriphosphateForWholeCell"))
+                            CellEngineConfigDataObject.NumberOfCopiesOfEachNucleotideTriphosphateForWholeCell = CellStatePropertyTreeElement.get<UnsignedInt>("NumberOfCopiesOfEachNucleotideTriphosphateForWholeCell");
+
+                        // leaving no nucleotide of the chromosome out of the space
+                        if (CellStatePropertyTreeElement.get_child_optional("EveryParticleAlreadyPlacedIsAnObstacleForTheChromosome"))
+                            CellEngineConfigDataObject.EveryParticleAlreadyPlacedIsAnObstacleForTheChromosome = CellStatePropertyTreeElement.get<bool>("EveryParticleAlreadyPlacedIsAnObstacleForTheChromosome");
+                        if (CellStatePropertyTreeElement.get_child_optional("PushTheAxisOfChromosomeOutOfParticlesAlreadyPlaced"))
+                            CellEngineConfigDataObject.PushTheAxisOfChromosomeOutOfParticlesAlreadyPlaced = CellStatePropertyTreeElement.get<bool>("PushTheAxisOfChromosomeOutOfParticlesAlreadyPlaced");
+                        if (CellStatePropertyTreeElement.get_child_optional("MarginOfAvoidanceOfObstaclesByChromosomeInNm"))
+                            CellEngineConfigDataObject.MarginOfAvoidanceOfObstaclesByChromosomeInNm = CellStatePropertyTreeElement.get<float>("MarginOfAvoidanceOfObstaclesByChromosomeInNm");
+                        if (CellStatePropertyTreeElement.get_child_optional("FoldingOfChromosomeKeepsAwayFromTheChainAlreadyLaid"))
+                            CellEngineConfigDataObject.FoldingOfChromosomeKeepsAwayFromTheChainAlreadyLaid = CellStatePropertyTreeElement.get<bool>("FoldingOfChromosomeKeepsAwayFromTheChainAlreadyLaid");
+                        if (CellStatePropertyTreeElement.get_child_optional("DistanceInVoxelsKeptByFoldingFromTheChainAlreadyLaid"))
+                            CellEngineConfigDataObject.DistanceInVoxelsKeptByFoldingFromTheChainAlreadyLaid = CellStatePropertyTreeElement.get<UnsignedInt>("DistanceInVoxelsKeptByFoldingFromTheChainAlreadyLaid");
+                        if (CellStatePropertyTreeElement.get_child_optional("MaximalDistanceInVoxelsForPlacingNucleotideOfChromosome"))
+                            CellEngineConfigDataObject.MaximalDistanceInVoxelsForPlacingNucleotideOfChromosome = CellStatePropertyTreeElement.get<UnsignedInt>("MaximalDistanceInVoxelsForPlacingNucleotideOfChromosome");
+                        if (CellStatePropertyTreeElement.get_child_optional("NumberOfRibosomesToGenerate"))
+                            CellEngineConfigDataObject.NumberOfRibosomesToGenerate = CellStatePropertyTreeElement.get<UnsignedInt>("NumberOfRibosomesToGenerate");
 
                         ParticlesKindsManagerObject.AtomsKindsGraphicData.clear();
                         for (const auto& AtomKindPropertyTreeElement : CellStatePropertyTreeElement.get_child("Atoms") | views::values)

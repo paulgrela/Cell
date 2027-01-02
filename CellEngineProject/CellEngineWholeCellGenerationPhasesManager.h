@@ -93,8 +93,13 @@ private:
     [[nodiscard]] static UnsignedInt GetNumberOfParticlesInSpace();
     // [PER TYPE 2026-12] NEW: one count per type of particle, indexed by the type itself
     [[nodiscard]] static std::vector<UnsignedInt> GetNumbersOfParticlesInSpacePerType();
+    // [V33 2027-01] NEW: the total and the count of every type, from ONE pass over the particles
+    [[nodiscard]] static std::vector<UnsignedInt> GetNumbersOfParticlesInSpacePerTypeAndTheirTotal(UnsignedInt& NumberOfAllParticlesInSpace);
     [[nodiscard]] static std::vector<std::pair<std::string, UnsignedInt>> GetDifferenceOfNumbersOfParticlesPerType(const std::vector<UnsignedInt>& NumbersBeforePhase, const std::vector<UnsignedInt>& NumbersAfterPhase);
     [[nodiscard]] static std::string GetNameOfParticleType(ParticlesTypes ParticlesTypesObject);
+    // [V30 2027-01] NEW: the choice of which phase is meant, and the running of one phase with the measuring of what it did
+    void ExecuteBodyOfChosenPhase(UnsignedInt IndexOfPhase) const;
+    void ExecuteOnePhaseAndMeasureWhatItDid(UnsignedInt IndexOfPhase, const std::string& NameOfPhase);
     void SaveResultOfPhaseAndWriteItToLog(const std::string& NameOfPhase, UnsignedInt NumberOfParticlesBeforePhase, const std::vector<UnsignedInt>& NumbersOfParticlesPerTypeBeforePhase, double TimeOfPhaseInSeconds);
 public:
     [[nodiscard]] static UnsignedInt GetNumberOfPhases() { return static_cast<UnsignedInt>(PhasesOfGenerationOfWholeCell::NumberOfPhases); }
@@ -109,6 +114,9 @@ public:
     // leave out the membrane, which has no meaning inside a part, and can generate the chromosome itself with a part of the genome
     bool SkipNextPhaseOfGenerationOfWholeCell();
     void ExecuteAllPhasesOfGenerationOfWholeCell();
+    // [V30 2027-01] NEW: runs ONE chosen part of the generation, for the buttons which do the ten parts one at a time. It goes through the same
+    // code as the ordinary run and writes down the same figures, and it leaves the place of the phase by phase run untouched.
+    void ExecuteChosenPhaseOfGenerationOfWholeCell(UnsignedInt IndexOfPhase);
 public:
     [[nodiscard]] bool AreAllPhasesExecuted() const { return IndexOfNextPhaseToExecute >= GetNumberOfPhases(); }
     [[nodiscard]] UnsignedInt GetIndexOfNextPhaseToExecute() const { return IndexOfNextPhaseToExecute; }

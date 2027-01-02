@@ -138,7 +138,9 @@ public:
         TwoLeaflets = 2,
         FillWholeShell = 3
     };
-    TypesOfGenerationOfMembraneBilayer TypeOfGenerationOfMembraneBilayer{ TypesOfGenerationOfMembraneBilayer::WithoutLipidParticles };
+    // [V29 2027-01] the value with which every big test of the whole cell was really run, so that the program starts in the state in which the
+    // measured results were obtained, and nothing has to be set by hand before repeating them
+    TypesOfGenerationOfMembraneBilayer TypeOfGenerationOfMembraneBilayer{ TypesOfGenerationOfMembraneBilayer::TwoLeaflets };
     // [PHASES 2026-12] ADDED - what the generation of the whole cell does to what is already in the space before it starts
     enum class TypesOfClearingOfSpaceBeforeGeneration : UnsignedInt
     {
@@ -160,7 +162,8 @@ public:
         InOneStepFromSubunits = 1,
         StepByStepWithIntermediates = 2
     };
-    TypesOfGenerationOfComplexesOfProteins TypeOfGenerationOfComplexesOfProteins{ TypesOfGenerationOfComplexesOfProteins::WithoutComplexes };
+    // [V29 2027-01] as above: the big tests were all run with the complexes built step by step through their intermediates
+    TypesOfGenerationOfComplexesOfProteins TypeOfGenerationOfComplexesOfProteins{ TypesOfGenerationOfComplexesOfProteins::StepByStepWithIntermediates };
     // [TRANSPORT 2026-12] ADDED - where a reaction that moves something across the membrane is allowed to happen. The reactions file names no
     // transporter protein, as no metabolic model does, so with AnywhereOnBoundary transport fires wherever substrate and product meet, which
     // is what the code did before. With OnlyAtMembraneOfCell it fires only where the participants are inside the shells of the membrane, so
@@ -196,6 +199,83 @@ public:
     //   growth of the chain: the growth gives up when a new bead can no longer be placed without touching another, and THAT, and not the
     //   length which was asked for, is what held the axis at 26,698 nanometres however much more was requested.
     bool GenerateDNAWithPairedNucleotidesInNeighbourVoxels{ true };
+    // [V35 2027-01] How far along the axis the chain advances for ONE base pair, measured in VOXELS. It used to be a constant of 1.5 written
+    // into the code, and 1.5 is why the chromosome was not a touching chain: the distance between two neighbouring nucleotides came out at
+    // 1.545 voxels, so more than half of the steps left an EMPTY voxel between two nucleotides which follow one another, and with the
+    // nucleotides drawn as cubes the chain was plainly broken. ONE means that two nucleotides which follow one another land in voxels which
+    // touch, which is what one nucleotide in one voxel is supposed to mean. Raise it again to 1.5 to have the former spacing back.
+    // [V38 2027-01] Back to 1.5, which is the length of axis that carries the chromosome out to the wall of the cell. It no longer has to be
+    // 1.0 for the chain to be unbroken, because the ways of placing above close the gaps instead. For AlwaysTwoVoxelsForEachNucleotide put 2.0.
+    double NumberOfVoxelsOfAdvanceOfChromosomePerBasePair{ 1.5 };
+    // [V35 2027-01] when the voxel a nucleotide wants is already taken, look first among the voxels which TOUCH the nucleotide before it
+    bool KeepTheChainOfNucleotidesTouchingWhenTheWantedVoxelIsTaken{ true };
+    // [V35 2027-01] EVERY nucleotide must end up in the space. The ordinary search looks only as far as
+    // MaximalDistanceInVoxelsForPlacingNucleotideOfChromosome, and a nucleotide for which nothing was free within that distance used to be left
+    // out of the genome altogether. With this set, the search goes on widening until a free voxel is found, so that the genome is never short of
+    // a single letter. How far it ever had to go is written in the log.
+    // [V38 2027-01] THE TWO WAYS OF PUTTING THE NUCLEOTIDES OF THE CHROMOSOME INTO VOXELS.
+    //
+    // The trouble which these answer: the length of the axis of the chromosome decides how far through the cell the chromosome reaches, and the
+    // same number used to decide how far apart two nucleotides sit. An axis short enough for the nucleotides to touch left the chromosome in a
+    // ball in the middle of the cell; an axis long enough to fill the cell left holes between the nucleotides. The two jobs are now separated:
+    // the axis keeps its own length (NumberOfVoxelsOfAdvanceOfChromosomePerBasePair), and one of the ways below closes the holes.
+    //
+    // OneVoxelForEachNucleotide - as before. One voxel each, and a nucleotide whose place does not touch its neighbour is DRAGGED to a voxel
+    //     which does. The chain then walks one voxel per nucleotide and falls short of a longer axis, so the chromosome shrinks to the middle.
+    //
+    // BridgeWithASecondVoxelWhereTheChainWouldBreak - each nucleotide keeps the place the curve asks for, and ONLY where the next one would not
+    //     touch does it also take the voxel in between. Nothing is dragged anywhere, so the chain follows the axis over its whole length and
+    //     reaches the wall of the cell, and it is unbroken because the gaps are bridged. Most nucleotides keep one voxel, some take two.
+    //
+    // AlwaysTwoVoxelsForEachNucleotide - every nucleotide takes exactly two voxels, the one the curve asks for and the one towards its
+    //     neighbour. With the axis advancing two voxels per base pair the chain is a solid line by construction: nucleotide number k lies on the
+    //     voxels 2k and 2k+1, and its neighbour starts at 2k+2. Nothing is ever dragged and nothing is ever bridged by chance.
+    enum class TypesOfPlacingNucleotidesInVoxelSpace : UnsignedInt
+    {
+        OneVoxelForEachNucleotide = 0,
+        BridgeWithASecondVoxelWhereTheChainWouldBreak = 1,
+        AlwaysTwoVoxelsForEachNucleotide = 2
+    };
+
+    TypesOfPlacingNucleotidesInVoxelSpace TypeOfPlacingNucleotidesInVoxelSpace{ TypesOfPlacingNucleotidesInVoxelSpace::BridgeWithASecondVoxelWhereTheChainWouldBreak };
+
+    // [V39 2027-01] HOW THE TWO VOXELS OF ONE AND THE SAME NUCLEOTIDE ARE JOINED TO EACH OTHER.
+    //
+    // Two voxels of a cube grid can meet in three ways. By a WALL, which is a whole square face shared between them - they are then one solid
+    // piece. By an EDGE, which is a single line shared between them - they hold together but there is a slit along that line. By a CORNER, which
+    // is a single point - they barely hold together at all and the eye sees two separate cubes.
+    //
+    // AsItComesOutNearestToTheNeighbour - every one of the twenty six voxels around is allowed, and the one nearest the neighbour is taken,
+    //     whether that turns out to be a wall, an edge or a corner. This is what the version before this one did.
+    // AtLeastByAnEdge - only the eighteen voxels which share a wall or an edge are allowed. A corner join can never happen.
+    // AtLeastByAWall - only the six voxels which share a whole wall are allowed. The nucleotide is then always one solid block of two cubes.
+    //
+    // The stricter the rule, the fewer places there are to put the second voxel, so a nucleotide may find none of them free and keep one voxel.
+    // How often that happens is counted and written in the log.
+    enum class TypesOfJoiningTheTwoVoxelsOfOneNucleotide : UnsignedInt
+    {
+        AsItComesOutNearestToTheNeighbour = 0,
+        AtLeastByAnEdge = 1,
+        AtLeastByAWall = 2
+    };
+
+    TypesOfJoiningTheTwoVoxelsOfOneNucleotide TypeOfJoiningTheTwoVoxelsOfOneNucleotide{ TypesOfJoiningTheTwoVoxelsOfOneNucleotide::AsItComesOutNearestToTheNeighbour };
+
+    // [V37 2027-01] EVERY nucleotide is put in a voxel which TOUCHES the one before it, and not only when the voxel it wanted was taken.
+    // About one nucleotide in five has to be moved because another one already sits where it wanted to be, and the nucleotide which comes AFTER
+    // a moved one still aimed at the place the curve says, which is then two or three voxels from where its neighbour really ended up - that is
+    // what was left of the holes. With this, each nucleotide takes the free voxel TOUCHING its neighbour which lies nearest to the place the
+    // curve asks for, so the chain follows the curve and stays joined at the same time.
+    bool EveryNucleotideMustTouchTheOneBeforeIt{ true };
+    bool EveryNucleotideOfTheChromosomeMustBePlaced{ true };
+    UnsignedInt GreatestDistanceInVoxelsEverSearchedForPlacingNucleotide{ 64 };
+    // [V35 2027-01] The radius of the backbone of the double helix, in nanometres. B-DNA really measures 1.0, but the nucleotides are then
+    // carried around the axis on so wide a spiral that two which follow one another are farther apart than ONE voxel, and a chain of single
+    // voxels cannot touch however the axis advances. The voxel space is a logical model, so the spiral may be drawn narrower in order that the
+    // chain really touches voxel by voxel. Put 1.0 back to have the measured geometry of B-DNA again.
+    // The default is the measured 1.0 of B-DNA. About 0.61 would make the chain touch voxel by voxel everywhere, at the cost of a spiral
+    // narrower than the real one - use it only if a chain with no hole at all matters more than the geometry.
+    double RadiusOfBackboneOfDoubleHelixInNm{ 1.0 };
 
     UnsignedInt NumberOfFreeRNANucleotidesToGenerate{ 20000 };
     UnsignedInt NumberOfParticlesOfProteinInBuildingProcessToGenerate{ 500 };
@@ -205,7 +285,10 @@ public:
     // its old address. Such a pointer is not null and CANNOT be told apart from a good one, because any check would have to read through it,
     // which is itself what stops the program. The cure is to keep the UNIQUE NUMBER of the linked particle instead of its address, and to
     // look the particle up by that number. That is a change to how links are stored, not a guard that can be added at the point of use.
-    bool AddChemicalReactionsOfTranscriptionAndTranslation{ false };
+    // [V29 2027-01] TURNED ON. While this stood at false the generation of the whole cell added NO reaction of transcription and NO reaction of
+    // translation at all, and a run showed none of either - which looked like a fault but was only this switch. Every measured result was obtained
+    // with it true, and it can now also be set in the configuration file.
+    bool AddChemicalReactionsOfTranscriptionAndTranslation{ true };
     // [MISSING STARTING COUNTS 2026-12] NEW: how many copies to give to a kind of particle which is asked for by a reaction but which the data
     // of Illinois leaves with no copies at all. Without any copies such a reaction can never be chosen, because one of the things it needs does
     // not exist anywhere in the cell.
@@ -213,7 +296,8 @@ public:
     UnsignedInt NumberOfCopiesForSpeciesMissingFromTheData{ 100 };
     // [PROTEASE 2026-12] NEW: the reactions which break a protein down to single amino acids, one amino acid at a time, done by a real particle
     // of a protease. Switched off by default, exactly like the reactions of transcription and of translation.
-    bool AddChemicalReactionsOfDigestionOfProteinsByProtease{ false };
+    // [V29 2027-01] TURNED ON, for the same reason as the switch above, and likewise settable in the configuration file
+    bool AddChemicalReactionsOfDigestionOfProteinsByProtease{ true };
     // [NO NUCLEOTIDE LEFT OUT 2026-12] NEW: how far from its wanted voxel a nucleotide of the chromosome may be put when that voxel is taken.
     // One means only the twenty six voxels which touch it, which is what the program did before and which left about one letter in seventeen
     // MISSING FROM THE CHAIN - and a missing letter makes the sequence itself wrong, not only the picture.
@@ -499,6 +583,28 @@ public:
     UnsignedInt LoadOfAtomsStepY{};
     UnsignedInt LoadOfAtomsStepZ{};
     bool ShowAtomsInEachPartOfTheCellWhenObserverIsFromOutside = false;
+    // [V34 2027-01] Draws every particle which occupies ONE voxel and is a nucleotide of DNA or of RNA straight from the list of particles,
+    // instead of finding it by walking the grid of voxels. The walk of the grid keeps or throws away a whole block of 64 voxels at a time and
+    // draws only every second voxel, which is of no consequence for a ribosome of thirty three thousand voxels but destroys a thread one voxel
+    // thick. Drawn from the list, every nucleotide is shown, whole and continuous. They are then left out of the walk of the grid, so nothing
+    // is drawn twice.
+    bool DrawParticlesOfDNAAndRNAOfOneVoxelStraightFromTheListOfParticles{ false };
+    // [V40 2027-01] HOW RARELY THE NUCLEOTIDES OF DNA AND RNA ARE DRAWN when they come from the list of particles.
+    //
+    // The step which thins out everything else, LoadOfAtomsStep, works on the WALK OF THE GRID, and the nucleotides no longer go through that
+    // walk - they are taken straight from the list of particles, so nothing was thinning them out at all and every one of the two million and
+    // more voxels of the chromosome went to the card on every frame. This is their own step: 1 draws every nucleotide, 9 draws every ninth.
+    // When the whole cell is seen from outside and the density is left on AUTOMATIC, it is put to 9 by itself.
+    UnsignedInt LoadOfNucleotidesOfDNAAndRNAStep{ 1 };
+    // [V40corrected 2027-01] While this is true the step above is chosen by the program - 9 when the whole cell is seen from outside and 1 when
+    // the view is near. Choosing a number by hand in the menu turns it OFF, so that the number chosen STAYS and is not written over on the very
+    // next frame, which is what happened in v40. Choosing AUTOMATIC in the menu turns it on again.
+    bool AutomaticChangeOfLoadOfNucleotidesStep{ true };
+    // [V36 2027-01] Judges a whole block of 64 voxels by its MIDDLE and widens every limit by the block's own radius, instead of judging it by
+    // its CORNER as a single point. It stops a block being thrown away when most of it is in view, but it also keeps about half again as many
+    // blocks, and every kept block is walked voxel by voxel - so it costs time. OFF by default, which is exactly the sector drawing as it always
+    // was. The chromosome no longer needs it, because the nucleotides are drawn from the list of particles instead.
+    bool JudgeTheWholeBlockOfVoxelsAndNotOnlyItsCorner{ false };
 public:
     float XLowToDrawInAtomScale{};
     float XHighToDrawInAtomScale{};

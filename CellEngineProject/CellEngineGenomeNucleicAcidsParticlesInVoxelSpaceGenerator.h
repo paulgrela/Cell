@@ -22,6 +22,21 @@ public:
     // [NUCLEOTIDES 2026-12] NEW: one particle per nucleotide of both strands, and the entry point which chooses between the two resolutions
     bool GenerateChromosomeOfWholeCellAsNucleotides(UnsignedInt NumberOfBasePairsOfGenome, bool TakeRibosomesAsObstacles, std::uint64_t Seed);
     bool GenerateChromosomeOfWholeCell(UnsignedInt NumberOfBasePairsOfGenome, bool TakeRibosomesAsObstacles, std::uint64_t Seed);
+    // [V34 2027-01] the number of PARTICLES in every sector, which Particles.size() is not
+    [[nodiscard]] UnsignedInt GetNumberOfParticlesInEverySector() const;
+    // [V35 2027-01] a free voxel which TOUCHES the nucleotide before, so that the chain is never left with a hole
+    [[nodiscard]] bool FindFreeVoxelTouchingTheNucleotideBefore(const Particle* ParticleBefore, UnsignedInt& PosX, UnsignedInt& PosY, UnsignedInt& PosZ) const;
+    // [V35 2027-01] the last resort, so that every nucleotide is placed
+    [[nodiscard]] bool FindFreeVoxelHoweverFarItHasToLook(UnsignedInt& PosX, UnsignedInt& PosY, UnsignedInt& PosZ) const;
+    mutable UnsignedInt NumberOfNucleotidesWhichNeededTheLongSearch{};
+    mutable UnsignedInt GreatestDistanceEverNeededToPlaceANucleotide{};
+    mutable UnsignedInt NumberOfTimesThePlaceOfTheCurveDidNotTouchTheNeighbour{};
+    mutable UnsignedInt NumberOfTimesAVoxelTouchingTheNeighbourWasFound{};
+    mutable UnsignedInt NumberOfTimesEveryVoxelTouchingTheNeighbourWasTaken{};
+    // [V38 2027-01] the second voxel of a nucleotide
+    [[nodiscard]] bool FindTheSecondVoxelOfNucleotideTowardsItsNeighbour(const Particle* ParticleBefore, UnsignedInt PosX, UnsignedInt PosY, UnsignedInt PosZ, UnsignedInt& SecondPosX, UnsignedInt& SecondPosY, UnsignedInt& SecondPosZ) const;
+    mutable UnsignedInt NumberOfNucleotidesWhichTookASecondVoxel{};
+    mutable UnsignedInt NumberOfNucleotidesWhichCouldNotTakeASecondVoxel{};
     // how many particles the chromosome is going to be in a space of this size - two per base pair at nucleotide resolution, one per bead of
     // ten base pairs below it
     [[nodiscard]] static UnsignedInt GetExpectedNumberOfParticlesOfChromosome(UnsignedInt SizeOfSimulationSpaceInEachDimension);

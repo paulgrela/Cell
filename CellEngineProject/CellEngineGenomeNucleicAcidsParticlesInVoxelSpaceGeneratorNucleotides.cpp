@@ -97,6 +97,141 @@ bool CellEngineGenomeNucleicAcidsParticlesInVoxelSpaceGenerator::FindFreeVoxelNe
     return false;
 }
 
+// [V38 2027-01] THE SECOND VOXEL OF A NUCLEOTIDE - the free voxel touching this nucleotide which lies NEAREST TO ITS NEIGHBOUR.
+//
+// When the neighbour is two voxels away, the nearest of the twenty six is exactly the one in between, so the two nucleotides are joined into one
+// unbroken piece of chain. When the neighbour is already touching, the nearest one is simply the voxel on that side, which is what
+// AlwaysTwoVoxelsForEachNucleotide wants. Nothing is moved: the nucleotide keeps the place the curve asked for and only grows by one voxel.
+bool CellEngineGenomeNucleicAcidsParticlesInVoxelSpaceGenerator::FindTheSecondVoxelOfNucleotideTowardsItsNeighbour(const Particle* const ParticleBefore, const UnsignedInt PosX, const UnsignedInt PosY, const UnsignedInt PosZ, UnsignedInt& SecondPosX, UnsignedInt& SecondPosY, UnsignedInt& SecondPosZ) const
+{
+    if (ParticleBefore == nullptr || ParticleBefore->ListOfVoxels.empty() == true)
+        return false;
+
+    const auto& VoxelOfTheNucleotideBefore = ParticleBefore->ListOfVoxels[0];
+
+    bool AFreeVoxelWasFound = false;
+    double DistanceOfTheBestVoxel = 0.0;
+
+    for (SignedInt OffsetX = -1; OffsetX <= 1; OffsetX++)
+        for (SignedInt OffsetY = -1; OffsetY <= 1; OffsetY++)
+            for (SignedInt OffsetZ = -1; OffsetZ <= 1; OffsetZ++)
+            {
+                if (OffsetX == 0 && OffsetY == 0 && OffsetZ == 0)
+                    continue;
+
+                // [V39 2027-01] how many of the three directions are stepped decides HOW the two voxels meet: one direction is a whole WALL
+                // shared between them, two directions is only an EDGE, three directions is only a CORNER.
+                const UnsignedInt NumberOfDirectionsStepped = (OffsetX != 0 ? 1 : 0) + (OffsetY != 0 ? 1 : 0) + (OffsetZ != 0 ? 1 : 0);
+
+                if (CellEngineConfigDataObject.TypeOfJoiningTheTwoVoxelsOfOneNucleotide == CellEngineConfigData::TypesOfJoiningTheTwoVoxelsOfOneNucleotide::AtLeastByAnEdge && NumberOfDirectionsStepped > 2)
+                    continue;
+
+                if (CellEngineConfigDataObject.TypeOfJoiningTheTwoVoxelsOfOneNucleotide == CellEngineConfigData::TypesOfJoiningTheTwoVoxelsOfOneNucleotide::AtLeastByAWall && NumberOfDirectionsStepped > 1)
+                    continue;
+
+                const SignedInt CandidateX = static_cast<SignedInt>(PosX) + OffsetX, CandidateY = static_cast<SignedInt>(PosY) + OffsetY, CandidateZ = static_cast<SignedInt>(PosZ) + OffsetZ;
+
+                if (CandidateX < 0 || CandidateY < 0 || CandidateZ < 0)
+                    continue;
+
+                UnsignedInt TryX = static_cast<UnsignedInt>(CandidateX), TryY = static_cast<UnsignedInt>(CandidateY), TryZ = static_cast<UnsignedInt>(CandidateZ);
+
+                if (IsVoxelInsideSpaceAndFree(TryX, TryY, TryZ) == false)
+                    continue;
+
+                const double DistanceToTheNeighbour = std::sqrt((static_cast<double>(TryX) - VoxelOfTheNucleotideBefore.X) * (static_cast<double>(TryX) - VoxelOfTheNucleotideBefore.X) + (static_cast<double>(TryY) - VoxelOfTheNucleotideBefore.Y) * (static_cast<double>(TryY) - VoxelOfTheNucleotideBefore.Y) + (static_cast<double>(TryZ) - VoxelOfTheNucleotideBefore.Z) * (static_cast<double>(TryZ) - VoxelOfTheNucleotideBefore.Z));
+
+                if (AFreeVoxelWasFound == false || DistanceToTheNeighbour < DistanceOfTheBestVoxel)
+                {
+                    DistanceOfTheBestVoxel = DistanceToTheNeighbour;
+                    SecondPosX = TryX, SecondPosY = TryY, SecondPosZ = TryZ;
+                    AFreeVoxelWasFound = true;
+                }
+            }
+
+    return AFreeVoxelWasFound;
+}
+
+// [V35 2027-01] WHEN THE VOXEL A NUCLEOTIDE WANTS IS TAKEN, THE CHAIN MUST NOT BE LEFT WITH A HOLE.
+//
+// The search which ran until now looked for any free voxel in widening shells around the place the nucleotide wanted, and took the first one it
+// met. That keeps the nucleotide near where it belongs but says nothing about the nucleotide BEFORE it, so the chain was quite often left with an
+// empty voxel in the middle of it - and a thread one voxel thick with holes in it is a broken thread on the screen.
+//
+// This looks first among the twenty six voxels which TOUCH the nucleotide before, and of those takes the free one nearest to the place the
+// nucleotide wanted. The chain therefore stays joined voxel by voxel, and the nucleotide still goes as near as it can to where it belongs. Only
+// if every one of the twenty six is taken does the old search in widening shells run.
+bool CellEngineGenomeNucleicAcidsParticlesInVoxelSpaceGenerator::FindFreeVoxelTouchingTheNucleotideBefore(const Particle* const ParticleBefore, UnsignedInt& PosX, UnsignedInt& PosY, UnsignedInt& PosZ) const
+{
+    if (ParticleBefore == nullptr || ParticleBefore->ListOfVoxels.empty() == true)
+        return false;
+
+    const auto& VoxelOfTheNucleotideBefore = ParticleBefore->ListOfVoxels[0];
+
+    const double PosXWanted = static_cast<double>(PosX), PosYWanted = static_cast<double>(PosY), PosZWanted = static_cast<double>(PosZ);
+
+    bool AFreeVoxelWasFound = false;
+    double DistanceOfTheBestVoxel = 0.0;
+    UnsignedInt BestX = 0, BestY = 0, BestZ = 0;
+
+    for (SignedInt OffsetX = -1; OffsetX <= 1; OffsetX++)
+        for (SignedInt OffsetY = -1; OffsetY <= 1; OffsetY++)
+            for (SignedInt OffsetZ = -1; OffsetZ <= 1; OffsetZ++)
+            {
+                if (OffsetX == 0 && OffsetY == 0 && OffsetZ == 0)
+                    continue;
+
+                const SignedInt CandidateX = static_cast<SignedInt>(VoxelOfTheNucleotideBefore.X) + OffsetX;
+                const SignedInt CandidateY = static_cast<SignedInt>(VoxelOfTheNucleotideBefore.Y) + OffsetY;
+                const SignedInt CandidateZ = static_cast<SignedInt>(VoxelOfTheNucleotideBefore.Z) + OffsetZ;
+
+                if (CandidateX < 0 || CandidateY < 0 || CandidateZ < 0)
+                    continue;
+
+                UnsignedInt TryX = static_cast<UnsignedInt>(CandidateX), TryY = static_cast<UnsignedInt>(CandidateY), TryZ = static_cast<UnsignedInt>(CandidateZ);
+
+                if (IsVoxelInsideSpaceAndFree(TryX, TryY, TryZ) == false)
+                    continue;
+
+                const double DistanceToTheWantedPlace = std::sqrt((TryX - PosXWanted) * (TryX - PosXWanted) + (TryY - PosYWanted) * (TryY - PosYWanted) + (TryZ - PosZWanted) * (TryZ - PosZWanted));
+
+                if (AFreeVoxelWasFound == false || DistanceToTheWantedPlace < DistanceOfTheBestVoxel)
+                {
+                    DistanceOfTheBestVoxel = DistanceToTheWantedPlace;
+                    BestX = TryX, BestY = TryY, BestZ = TryZ;
+                    AFreeVoxelWasFound = true;
+                }
+            }
+
+    if (AFreeVoxelWasFound == false)
+        return false;
+
+    PosX = BestX, PosY = BestY, PosZ = BestZ;
+
+    return true;
+}
+
+// [V35 2027-01] The last resort, so that EVERY nucleotide is placed. The ordinary search stops at the distance named in the configuration and a
+// nucleotide for which nothing was free within it was simply left out of the genome - and a genome with letters missing is a genome transcription
+// cannot read properly. This goes on widening the shells beyond that distance until a free voxel is found. How far it ever had to go is counted
+// and written in the log, so that a chromosome which needed a long search can be recognised.
+bool CellEngineGenomeNucleicAcidsParticlesInVoxelSpaceGenerator::FindFreeVoxelHoweverFarItHasToLook(UnsignedInt& PosX, UnsignedInt& PosY, UnsignedInt& PosZ) const
+{
+    const SignedInt DistanceAlreadySearched = static_cast<SignedInt>(std::max(UnsignedInt{ 1 }, CellEngineConfigDataObject.MaximalDistanceInVoxelsForPlacingNucleotideOfChromosome));
+    const SignedInt GreatestDistanceToSearch = static_cast<SignedInt>(CellEngineConfigDataObject.GreatestDistanceInVoxelsEverSearchedForPlacingNucleotide);
+
+    for (SignedInt DistanceOfShell = DistanceAlreadySearched + 1; DistanceOfShell <= GreatestDistanceToSearch; DistanceOfShell++)
+        if (FindFreeVoxelInShellAroundPositionOfNucleotide(PosX, PosY, PosZ, DistanceOfShell) == true)
+        {
+            GreatestDistanceEverNeededToPlaceANucleotide = std::max(GreatestDistanceEverNeededToPlaceANucleotide, static_cast<UnsignedInt>(DistanceOfShell));
+            NumberOfNucleotidesWhichNeededTheLongSearch++;
+
+            return true;
+        }
+
+    return false;
+}
+
 // one nucleotide of one strand: the particle, its link to the nucleotide before it, and its single voxel
 Particle* CellEngineGenomeNucleicAcidsParticlesInVoxelSpaceGenerator::DrawOneNucleotideOfStrandIntoVoxelSpace(Particle* ParticlePrevious, const NucleotideOfChromosomePosition& PositionOfNucleotide, const char LetterOfNucleotide, const UnsignedInt GenomeThread, const UnsignedInt GenomeIndex, const double NanometresPerVoxel, const double CentreOfSpaceInVoxels, UnsignedInt& NumberOfNucleotidesMovedToFreeVoxel, UnsignedInt& NumberOfNucleotidesNotPlaced)
 {
@@ -106,7 +241,45 @@ Particle* CellEngineGenomeNucleicAcidsParticlesInVoxelSpaceGenerator::DrawOneNuc
 
     const UnsignedInt PosXWanted = PosX, PosYWanted = PosY, PosZWanted = PosZ;
 
-    if (FindFreeVoxelNearPositionOfNucleotide(PosX, PosY, PosZ) == false)
+    // [V37 2027-01] Does the place the curve asks for already touch the nucleotide before this one? If it does not, the chain would be left
+    // with a hole even though that place is free, so a voxel touching the neighbour is taken instead - the one nearest to what the curve asked.
+    bool AVoxelForThisNucleotideWasFound = false;
+
+    // [V38 2027-01] the dragging belongs to the FIRST way only - the other two keep the place the curve asks for and bridge instead
+    if (CellEngineConfigDataObject.EveryNucleotideMustTouchTheOneBeforeIt == true && CellEngineConfigDataObject.TypeOfPlacingNucleotidesInVoxelSpace == CellEngineConfigData::TypesOfPlacingNucleotidesInVoxelSpace::OneVoxelForEachNucleotide && ParticlePrevious != nullptr && ParticlePrevious->ListOfVoxels.empty() == false)
+    {
+        const auto& VoxelOfTheNucleotideBefore = ParticlePrevious->ListOfVoxels[0];
+
+        const bool ThePlaceTheCurveAsksForAlreadyTouchesTheNeighbour = std::max({ std::abs(static_cast<SignedInt>(PosX) - static_cast<SignedInt>(VoxelOfTheNucleotideBefore.X)), std::abs(static_cast<SignedInt>(PosY) - static_cast<SignedInt>(VoxelOfTheNucleotideBefore.Y)), std::abs(static_cast<SignedInt>(PosZ) - static_cast<SignedInt>(VoxelOfTheNucleotideBefore.Z)) }) <= 1;
+
+        if (ThePlaceTheCurveAsksForAlreadyTouchesTheNeighbour == false)
+        {
+            NumberOfTimesThePlaceOfTheCurveDidNotTouchTheNeighbour++;
+
+            AVoxelForThisNucleotideWasFound = FindFreeVoxelTouchingTheNucleotideBefore(ParticlePrevious, PosX, PosY, PosZ);
+
+            if (AVoxelForThisNucleotideWasFound == true)
+                NumberOfTimesAVoxelTouchingTheNeighbourWasFound++;
+            else
+                NumberOfTimesEveryVoxelTouchingTheNeighbourWasTaken++;
+        }
+    }
+
+    // [V35 2027-01] the wanted voxel first, then a voxel TOUCHING the nucleotide before so that the chain keeps no holes, then the old search
+    if (AVoxelForThisNucleotideWasFound == false)
+        AVoxelForThisNucleotideWasFound = IsVoxelInsideSpaceAndFree(PosX, PosY, PosZ);
+
+    if (AVoxelForThisNucleotideWasFound == false && CellEngineConfigDataObject.KeepTheChainOfNucleotidesTouchingWhenTheWantedVoxelIsTaken == true)
+        AVoxelForThisNucleotideWasFound = FindFreeVoxelTouchingTheNucleotideBefore(ParticlePrevious, PosX, PosY, PosZ);
+
+    if (AVoxelForThisNucleotideWasFound == false)
+        AVoxelForThisNucleotideWasFound = FindFreeVoxelNearPositionOfNucleotide(PosX, PosY, PosZ);
+
+    // [V35 2027-01] nothing free within the ordinary distance: go on widening until a voxel is found, so that no letter of the genome is lost
+    if (AVoxelForThisNucleotideWasFound == false && CellEngineConfigDataObject.EveryNucleotideOfTheChromosomeMustBePlaced == true)
+        AVoxelForThisNucleotideWasFound = FindFreeVoxelHoweverFarItHasToLook(PosX, PosY, PosZ);
+
+    if (AVoxelForThisNucleotideWasFound == false)
     {
         NumberOfNucleotidesNotPlaced++;
 
@@ -157,7 +330,38 @@ Particle* CellEngineGenomeNucleicAcidsParticlesInVoxelSpaceGenerator::DrawOneNuc
     if (PosX != PosXWanted || PosY != PosYWanted || PosZ != PosZWanted)
         NumberOfNucleotidesMovedToFreeVoxel++;
 
-    return GenerateNucleotideParticle(ParticlePrevious, CellEngineConfigDataObject.DNAIdentifier, CellEngineUseful::GetChainIdFromLetterForDNAorRNA(LetterOfNucleotide), GenomeThread, GenomeIndex, PosX, PosY, PosZ, 1, 1, 1, true, Genomes[GenomeThread], CellEngineUseful::GetVector3FormVMathVec3ForColor(CellEngineColorsObject.GetRandomColor()), ParticlePrevious != nullptr);
+    Particle* const ParticleOfThisNucleotide = GenerateNucleotideParticle(ParticlePrevious, CellEngineConfigDataObject.DNAIdentifier, CellEngineUseful::GetChainIdFromLetterForDNAorRNA(LetterOfNucleotide), GenomeThread, GenomeIndex, PosX, PosY, PosZ, 1, 1, 1, true, Genomes[GenomeThread], CellEngineUseful::GetVector3FormVMathVec3ForColor(CellEngineColorsObject.GetRandomColor()), ParticlePrevious != nullptr);
+
+    // [V38 2027-01] THE SECOND VOXEL - always for the third way, and only where the chain would otherwise break for the second way
+    if (CellEngineConfigDataObject.TypeOfPlacingNucleotidesInVoxelSpace != CellEngineConfigData::TypesOfPlacingNucleotidesInVoxelSpace::OneVoxelForEachNucleotide && ParticleOfThisNucleotide != nullptr && ParticlePrevious != nullptr && ParticlePrevious->ListOfVoxels.empty() == false)
+    {
+        const auto& VoxelOfTheNucleotideBefore = ParticlePrevious->ListOfVoxels[0];
+
+        const bool ThisNucleotideAlreadyTouchesItsNeighbour = std::max({ std::abs(static_cast<SignedInt>(PosX) - static_cast<SignedInt>(VoxelOfTheNucleotideBefore.X)), std::abs(static_cast<SignedInt>(PosY) - static_cast<SignedInt>(VoxelOfTheNucleotideBefore.Y)), std::abs(static_cast<SignedInt>(PosZ) - static_cast<SignedInt>(VoxelOfTheNucleotideBefore.Z)) }) <= 1;
+
+        const bool ASecondVoxelIsWanted = CellEngineConfigDataObject.TypeOfPlacingNucleotidesInVoxelSpace == CellEngineConfigData::TypesOfPlacingNucleotidesInVoxelSpace::AlwaysTwoVoxelsForEachNucleotide || ThisNucleotideAlreadyTouchesItsNeighbour == false;
+
+        if (ASecondVoxelIsWanted == true)
+        {
+            UnsignedInt SecondPosX = 0, SecondPosY = 0, SecondPosZ = 0;
+
+            if (FindTheSecondVoxelOfNucleotideTowardsItsNeighbour(ParticlePrevious, PosX, PosY, PosZ, SecondPosX, SecondPosY, SecondPosZ) == true)
+            {
+                // the voxel is ADDED to the nucleotide. GenerateParticleVoxelsWhenSelectedSpaceIsFree must not be used for this, because it
+                // ASSIGNS the list of voxels of the particle instead of adding to it, so the first voxel would be thrown away and the nucleotide
+                // would still hold only one - which is exactly what the first measurement of this change showed.
+                SetValueToSpaceVoxelWithFillingListOfVoxelsOfParticle(&ParticleOfThisNucleotide->ListOfVoxels, ParticleOfThisNucleotide->ParticleUniqueId, SecondPosX, SecondPosY, SecondPosZ);
+
+                CellEngineBasicParticlesOperations::GetMinMaxCoordinatesForParticle<UnsignedInt, vector3_16>(*ParticleOfThisNucleotide, &Particle::ListOfVoxels, &ParticleKind::ListOfVoxels, true);
+
+                NumberOfNucleotidesWhichTookASecondVoxel++;
+            }
+            else
+                NumberOfNucleotidesWhichCouldNotTakeASecondVoxel++;
+        }
+    }
+
+    return ParticleOfThisNucleotide;
 }
 
 // the chromosome is circular, so the last nucleotide of each strand is the neighbour of the first one
@@ -235,10 +439,29 @@ UnsignedInt CellEngineGenomeNucleicAcidsParticlesInVoxelSpaceGenerator::DrawNucl
     return NumberOfNucleotidesDrawn;
 }
 
+// [V34 2027-01] Particles is the container of SECTORS, so Particles.size() is the number of sectors in X and NOT the number of particles. The
+// count before the generation and the count after it both used it, so the difference was always zero and the log said "particles added = 0"
+// while more than a million nucleotides had in fact been added. This counts the particles themselves, in every sector. Only the log used those
+// numbers, so nothing in the simulation was ever wrong because of it.
+UnsignedInt CellEngineGenomeNucleicAcidsParticlesInVoxelSpaceGenerator::GetNumberOfParticlesInEverySector() const
+{
+    UnsignedInt NumberOfParticlesInEverySector = 0;
+
+    for (const auto& ParticlesInSectorsXPos : Particles)
+        for (const auto& ParticlesInSectorsYPos : ParticlesInSectorsXPos)
+            for (const auto& ParticlesInSectorsZPos : ParticlesInSectorsYPos)
+                NumberOfParticlesInEverySector += ParticlesInSectorsZPos.Particles.size();
+
+    return NumberOfParticlesInEverySector;
+}
+
 void CellEngineGenomeNucleicAcidsParticlesInVoxelSpaceGenerator::LogStatisticsOfGenerationOfNucleotides(const UnsignedInt NumberOfNucleotidesDrawn, const UnsignedInt NumberOfParticlesBeforeGeneration) const
 {
-    LoggersManagerObject.Log(STREAM("CHROMOSOME AS NUCLEOTIDES: base pairs = " << StatisticsOfLastGeneratedNucleotides.NumberOfBasePairsGenerated << ", nucleotides drawn = " << NumberOfNucleotidesDrawn << ", particles added = " << Particles.size() - NumberOfParticlesBeforeGeneration));
+    LoggersManagerObject.Log(STREAM("CHROMOSOME AS NUCLEOTIDES: base pairs = " << StatisticsOfLastGeneratedNucleotides.NumberOfBasePairsGenerated << ", nucleotides drawn = " << NumberOfNucleotidesDrawn << ", particles added = " << GetNumberOfParticlesInEverySector() - NumberOfParticlesBeforeGeneration));
     LoggersManagerObject.Log(STREAM("CHROMOSOME AS NUCLEOTIDES: axis = " << StatisticsOfLastGeneratedNucleotides.LengthOfAxisInNm << " nm, distance between neighbour nucleotides = " << StatisticsOfLastGeneratedNucleotides.MeanDistanceBetweenNeighbourNucleotidesInNm << " nm, between strands = " << StatisticsOfLastGeneratedNucleotides.MinimalDistanceBetweenNucleotidesOfBothStrandsInNm << " nm"));
+    LoggersManagerObject.Log(STREAM("CHROMOSOME AS NUCLEOTIDES: nucleotides which took a SECOND voxel = " << NumberOfNucleotidesWhichTookASecondVoxel << ", which wanted one and could NOT take it = " << NumberOfNucleotidesWhichCouldNotTakeASecondVoxel));
+    LoggersManagerObject.Log(STREAM("CHROMOSOME AS NUCLEOTIDES: the place the curve asked for did not touch the neighbour = " << NumberOfTimesThePlaceOfTheCurveDidNotTouchTheNeighbour << ", of those a touching voxel WAS found = " << NumberOfTimesAVoxelTouchingTheNeighbourWasFound << ", every touching voxel was TAKEN = " << NumberOfTimesEveryVoxelTouchingTheNeighbourWasTaken));
+    LoggersManagerObject.Log(STREAM("CHROMOSOME AS NUCLEOTIDES: needed a search wider than the ordinary one = " << NumberOfNucleotidesWhichNeededTheLongSearch << ", the widest search ever needed = " << GreatestDistanceEverNeededToPlaceANucleotide << " voxels"));
     LoggersManagerObject.Log(STREAM("CHROMOSOME AS NUCLEOTIDES: moved to a free voxel = " << StatisticsOfLastGeneratedNucleotides.NumberOfNucleotidesMovedToFreeVoxel << ", not placed = " << StatisticsOfLastGeneratedNucleotides.NumberOfNucleotidesNotPlaced << ", angle of closure of frame = " << StatisticsOfLastGeneratedNucleotides.AngleOfClosureOfFrameInDegrees << " deg, time = " << StatisticsOfLastGeneratedNucleotides.TimeOfGenerationInSeconds << " s"));
 }
 
@@ -250,7 +473,7 @@ bool CellEngineGenomeNucleicAcidsParticlesInVoxelSpaceGenerator::GenerateChromos
     {
         EraseAllDNAParticles();
 
-        const UnsignedInt NumberOfParticlesBeforeGeneration = Particles.size();
+        const UnsignedInt NumberOfParticlesBeforeGeneration = GetNumberOfParticlesInEverySector();
         const UnsignedInt NumberOfBasePairsOfGenomeUsed = GetNumberOfBasePairsOfGenomeToGenerate(NumberOfBasePairsOfGenome);
 
         ChromosomeChainParameters ParametersOfChain = CellEngineChromosomeChainGenerator::GetParametersForVoxelSpaceOfSize(CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension, NumberOfBasePairsOfGenomeUsed);
@@ -280,6 +503,8 @@ bool CellEngineGenomeNucleicAcidsParticlesInVoxelSpaceGenerator::GenerateChromos
 
         DoubleHelixParameters ParametersOfHelix;
         ParametersOfHelix.NumberOfBasePairsOfGenome = NumberOfBasePairsOfGenomeUsed;
+        // [V35 2027-01] a narrower spiral, so that two nucleotides which follow one another can land in voxels which touch
+        ParametersOfHelix.RadiusOfBackboneInNm = CellEngineConfigDataObject.RadiusOfBackboneOfDoubleHelixInNm;
 
         CellEngineChromosomeDoubleHelixGenerator HelixGeneratorObject;
 

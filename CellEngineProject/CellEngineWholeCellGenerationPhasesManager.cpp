@@ -99,6 +99,13 @@ string CellEngineWholeCellGenerationPhasesManager::GetNameOfParticleType(const P
 }
 
 // [PER TYPE 2026-12] NEW: one pass over the kinds, so a phase pays for this twice and not once per particle
+// [V33 2027-01] NEW - asks the space to count everything in ONE pass, and gives back both the total and the count of each type. See the long note
+// beside GetNumbersOfParticlesInSpacePerTypeInOnePass for what this replaced and why it had to be replaced.
+vector<UnsignedInt> CellEngineWholeCellGenerationPhasesManager::GetNumbersOfParticlesInSpacePerTypeAndTheirTotal(UnsignedInt& NumberOfAllParticlesInSpace)
+{
+    return GetVoxelSimulationSpace().GetNumbersOfParticlesInSpacePerTypeInOnePass(NumberOfAllParticlesInSpace);
+}
+
 vector<UnsignedInt> CellEngineWholeCellGenerationPhasesManager::GetNumbersOfParticlesInSpacePerType()
 {
     vector<UnsignedInt> NumbersOfParticlesPerType(static_cast<UnsignedInt>(ParticlesTypes::UnknownParticleKind) + 1, 0);
@@ -125,9 +132,12 @@ void CellEngineWholeCellGenerationPhasesManager::SaveResultOfPhaseAndWriteItToLo
 {
     ResultOfOnePhaseOfGeneration ResultOfPhase;
 
-    ResultOfPhase.NumbersOfParticlesAddedPerType = GetDifferenceOfNumbersOfParticlesPerType(NumbersOfParticlesPerTypeBeforePhase, GetNumbersOfParticlesInSpacePerType());
+    UnsignedInt NumberOfParticlesInSpaceAfterPhase = 0;
+    const vector<UnsignedInt> NumbersOfParticlesPerTypeAfterPhase = GetNumbersOfParticlesInSpacePerTypeAndTheirTotal(NumberOfParticlesInSpaceAfterPhase);
+
+    ResultOfPhase.NumbersOfParticlesAddedPerType = GetDifferenceOfNumbersOfParticlesPerType(NumbersOfParticlesPerTypeBeforePhase, NumbersOfParticlesPerTypeAfterPhase);
     ResultOfPhase.NameOfPhase = NameOfPhase;
-    ResultOfPhase.NumberOfParticlesInSpaceAfterPhase = GetNumberOfParticlesInSpace();
+    ResultOfPhase.NumberOfParticlesInSpaceAfterPhase = NumberOfParticlesInSpaceAfterPhase;
     ResultOfPhase.NumberOfParticlesAddedInPhase = ResultOfPhase.NumberOfParticlesInSpaceAfterPhase > NumberOfParticlesBeforePhase ? ResultOfPhase.NumberOfParticlesInSpaceAfterPhase - NumberOfParticlesBeforePhase : 0;
     ResultOfPhase.TimeOfPhaseInSeconds = TimeOfPhaseInSeconds;
 
@@ -249,15 +259,39 @@ void CellEngineWholeCellGenerationPhasesManager::LinkParticlesKindsWithChemicalR
 
 void CellEngineWholeCellGenerationPhasesManager::ExecutePhaseOfClearingOfSpace() const
 {
-    ReadTablesOfGenomeUsedByGenerationOfWholeCell();
+    // [V33 2027-01] EACH OF THE THREE STEPS OF THIS PART IS NOW ANNOUNCED BEFORE IT BEGINS AND TIMED WHEN IT ENDS. This part does three quite
+    // different things, and when it seemed to take for ever there was no way of telling which of the three it was sitting in, because the only
+    // words written were those of the part as a whole. Now the log names the step it is about to do, so the LAST line written is the step which
+    // is slow, even if it never finishes.
+    const auto SayTheStepBegins = [](const std::string& NameOfStep)
+    {
+        LoggersManagerObject.Log(STREAM("   PART 1, STEP BEGINS: " << NameOfStep));
 
+        return std::chrono::high_resolution_clock::now();
+    };
+
+    const auto SayTheStepIsDone = [](const std::string& NameOfStep, const std::chrono::high_resolution_clock::time_point& TimeOfStart)
+    {
+        LoggersManagerObject.Log(STREAM("   PART 1, STEP DONE  : " << NameOfStep << " - " << std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - TimeOfStart).count() << " s"));
+    };
+
+    const auto TimeOfReadingTheTables = SayTheStepBegins("reading the tables of the genome - the operons and the locations of the complexes");
+    ReadTablesOfGenomeUsedByGenerationOfWholeCell();
+    SayTheStepIsDone("reading the tables of the genome", TimeOfReadingTheTables);
+
+    const auto TimeOfLinking = SayTheStepBegins("linking every kind of particle with the chemical reactions it can take part in");
     LinkParticlesKindsWithChemicalReactionsBeforeGenerationOfWholeCell();
+    SayTheStepIsDone("linking the kinds with the reactions", TimeOfLinking);
+
+    const auto TimeOfClearing = SayTheStepBegins("clearing the voxel space itself - " + std::to_string(static_cast<double>(CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension) * static_cast<double>(CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension) * static_cast<double>(CellEngineConfigDataObject.SizeOfSimulationSpaceInEachDimension) * 8.0 / 1e9) + " thousand million bytes are written here");
 
     if (CellEngineConfigDataObject.TypeOfClearingOfSpaceBeforeGeneration == CellEngineConfigData::TypesOfClearingOfSpaceBeforeGeneration::ClearEverything)
         GetVoxelSimulationSpace().ClearVoxelSpaceAndParticles();
     else
     if (CellEngineConfigDataObject.TypeOfClearingOfSpaceBeforeGeneration == CellEngineConfigData::TypesOfClearingOfSpaceBeforeGeneration::KeepChromosomeAndClearTheRest)
         GetVoxelSimulationSpace().ClearAllParticlesExceptNucleicAcids();
+
+    SayTheStepIsDone("clearing the voxel space itself", TimeOfClearing);
 }
 
 void CellEngineWholeCellGenerationPhasesManager::ExecutePhaseOfRibosomes() const
@@ -397,10 +431,17 @@ bool CellEngineWholeCellGenerationPhasesManager::ExecuteNextPhaseOfGenerationOfW
 
     LoggersManagerObject.Log(STREAM(TextOfProgressOfGeneration));
 
-    const auto TimeOfStartOfPhase = chrono::high_resolution_clock::now();
-    const UnsignedInt NumberOfParticlesBeforePhase = GetNumberOfParticlesInSpace();
-    const vector<UnsignedInt> NumbersOfParticlesPerTypeBeforePhase = GetNumbersOfParticlesInSpacePerType();
+    ExecuteOnePhaseAndMeasureWhatItDid(IndexOfPhase, NameOfPhase);
 
+    IndexOfNextPhaseToExecute++;
+
+    return true;
+}
+
+// [V30 2027-01] NEW - the body of one phase, which is nothing but the choice of which phase is meant. It was taken out of the function above so
+// that the phases can be run one at a time from the menu through exactly the same code, and can never drift apart from one another.
+void CellEngineWholeCellGenerationPhasesManager::ExecuteBodyOfChosenPhase(const UnsignedInt IndexOfPhase) const
+{
     try
     {
         switch (static_cast<PhasesOfGenerationOfWholeCell>(IndexOfPhase))
@@ -420,12 +461,39 @@ bool CellEngineWholeCellGenerationPhasesManager::ExecuteNextPhaseOfGenerationOfW
         }
     }
     CATCH("executing one phase of generation of the whole cell")
+}
+
+// [V30 2027-01] NEW - runs one phase and writes down what it did: how long it took, how many particles it added, and of which kinds
+void CellEngineWholeCellGenerationPhasesManager::ExecuteOnePhaseAndMeasureWhatItDid(const UnsignedInt IndexOfPhase, const string& NameOfPhase)
+{
+    const auto TimeOfStartOfPhase = chrono::high_resolution_clock::now();
+    // [V33 2027-01] THE COUNTING BEFORE THE PART IS NOW ANNOUNCED TOO. It used to be the one thing which happened after the words "PART n RUNNING"
+    // and before anything else was written, so while it was being done the program looked as though it had stopped with no words to say where it was.
+    LoggersManagerObject.Log(STREAM("   COUNTING THE PARTICLES IN THE SPACE BEFORE THE PART BEGINS"));
+
+    UnsignedInt NumberOfParticlesBeforePhase = 0;
+    const vector<UnsignedInt> NumbersOfParticlesPerTypeBeforePhase = GetNumbersOfParticlesInSpacePerTypeAndTheirTotal(NumberOfParticlesBeforePhase);
+
+    ExecuteBodyOfChosenPhase(IndexOfPhase);
 
     SaveResultOfPhaseAndWriteItToLog(NameOfPhase, NumberOfParticlesBeforePhase, NumbersOfParticlesPerTypeBeforePhase, chrono::duration<double>(chrono::high_resolution_clock::now() - TimeOfStartOfPhase).count());
+}
 
-    IndexOfNextPhaseToExecute++;
+// [V30 2027-01] NEW - runs ONE chosen phase, whichever the person asked for, through the same code as the ordinary run and with the same writing
+// down of what it did. It does NOT move the place at which the ordinary phase by phase run stands, so the two ways of generating do not disturb
+// one another: pressing the button for one part leaves "EXECUTE NEXT PHASE" exactly where it was.
+void CellEngineWholeCellGenerationPhasesManager::ExecuteChosenPhaseOfGenerationOfWholeCell(const UnsignedInt IndexOfPhase)
+{
+    if (IndexOfPhase >= GetNumberOfPhases())
+        return;
 
-    return true;
+    const string NameOfPhase = GetNameOfPhase(IndexOfPhase);
+
+    TextOfProgressOfGeneration = "PART " + to_string(IndexOfPhase + 1) + " OF " + to_string(GetNumberOfPhases()) + " RUNNING ON ITS OWN: " + NameOfPhase;
+
+    LoggersManagerObject.Log(STREAM(TextOfProgressOfGeneration));
+
+    ExecuteOnePhaseAndMeasureWhatItDid(IndexOfPhase, NameOfPhase);
 }
 
 void CellEngineWholeCellGenerationPhasesManager::ExecuteAllPhasesOfGenerationOfWholeCell()
