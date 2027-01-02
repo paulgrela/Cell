@@ -262,6 +262,13 @@ void CellEngineConfigurationFileReaderWriter::ReadCellConfigurationFile(const ch
                         if (CellStatePropertyTreeElement.get_child_optional("TypeOfJoiningTheTwoVoxelsOfOneNucleotide"))
                             CellEngineConfigDataObject.TypeOfJoiningTheTwoVoxelsOfOneNucleotide = static_cast<CellEngineConfigData::TypesOfJoiningTheTwoVoxelsOfOneNucleotide>(CellStatePropertyTreeElement.get<UnsignedInt>("TypeOfJoiningTheTwoVoxelsOfOneNucleotide"));
 
+                        // [V44 2027-01]
+                        if (CellStatePropertyTreeElement.get_child_optional("AllowTheSquaresOfTwoBasePairsToMeetOnlyByACorner"))
+                            CellEngineConfigDataObject.AllowTheSquaresOfTwoBasePairsToMeetOnlyByACorner = CellStatePropertyTreeElement.get<bool>("AllowTheSquaresOfTwoBasePairsToMeetOnlyByACorner");
+
+                        if (CellStatePropertyTreeElement.get_child_optional("GreatestDistanceInVoxelsSearchedForTheSquareOfABasePair"))
+                            CellEngineConfigDataObject.GreatestDistanceInVoxelsSearchedForTheSquareOfABasePair = CellStatePropertyTreeElement.get<UnsignedInt>("GreatestDistanceInVoxelsSearchedForTheSquareOfABasePair");
+
                         // [V38 2027-01]
                         if (CellStatePropertyTreeElement.get_child_optional("TypeOfPlacingNucleotidesInVoxelSpace"))
                             CellEngineConfigDataObject.TypeOfPlacingNucleotidesInVoxelSpace = static_cast<CellEngineConfigData::TypesOfPlacingNucleotidesInVoxelSpace>(CellStatePropertyTreeElement.get<UnsignedInt>("TypeOfPlacingNucleotidesInVoxelSpace"));
@@ -281,6 +288,10 @@ void CellEngineConfigurationFileReaderWriter::ReadCellConfigurationFile(const ch
                         // [V36 2027-01]
                         if (CellStatePropertyTreeElement.get_child_optional("JudgeTheWholeBlockOfVoxelsAndNotOnlyItsCorner"))
                             CellEngineConfigDataObject.JudgeTheWholeBlockOfVoxelsAndNotOnlyItsCorner = CellStatePropertyTreeElement.get<bool>("JudgeTheWholeBlockOfVoxelsAndNotOnlyItsCorner");
+
+                        // [V43 2027-01]
+                        if (CellStatePropertyTreeElement.get_child_optional("CheckTheTablesOfParticlesAndAtomsSentToTheCard"))
+                            CellEngineConfigDataObject.CheckTheTablesOfParticlesAndAtomsSentToTheCard = CellStatePropertyTreeElement.get<bool>("CheckTheTablesOfParticlesAndAtomsSentToTheCard");
 
                         // [V34 2027-01]
                         if (CellStatePropertyTreeElement.get_child_optional("DrawParticlesOfDNAAndRNAOfOneVoxelStraightFromTheListOfParticles"))

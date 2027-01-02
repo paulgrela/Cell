@@ -256,10 +256,22 @@ public:
     {
         AsItComesOutNearestToTheNeighbour = 0,
         AtLeastByAnEdge = 1,
-        AtLeastByAWall = 2
+        AtLeastByAWall = 2,
+        // [V44 2027-01] THE WHOLE BASE PAIR IS ONE SQUARE OF FOUR VOXELS.
+        //
+        // Not only are the two voxels of one nucleotide joined by a wall, but the nucleotide it is paired with lies alongside it, also joined by
+        // a wall, so that the four voxels together make a square two voxels by two. One half of the square is the nucleotide, the other half is
+        // the one paired with it. The two nucleotides of a base pair are therefore placed together, as one thing, and not one after the other.
+        ASquareOfFourVoxelsForTheWholeBasePair = 3
     };
 
     TypesOfJoiningTheTwoVoxelsOfOneNucleotide TypeOfJoiningTheTwoVoxelsOfOneNucleotide{ TypesOfJoiningTheTwoVoxelsOfOneNucleotide::AsItComesOutNearestToTheNeighbour };
+
+    // [V44 2027-01] The square of one base pair should meet the square of the base pair before it by a wall or by an edge. When no such square
+    // can be found, one which meets it only by a corner may be taken instead - a corner is the thinnest of joints, so it is off until asked for.
+    bool AllowTheSquaresOfTwoBasePairsToMeetOnlyByACorner{ false };
+    // how far from the place the curve asks for a square of four free voxels is looked for
+    UnsignedInt GreatestDistanceInVoxelsSearchedForTheSquareOfABasePair{ 16 };
 
     // [V37 2027-01] EVERY nucleotide is put in a voxel which TOUCHES the one before it, and not only when the voxel it wanted was taken.
     // About one nucleotide in five has to be moved because another one already sits where it wanted to be, and the nucleotide which comes AFTER
@@ -605,6 +617,9 @@ public:
     // blocks, and every kept block is walked voxel by voxel - so it costs time. OFF by default, which is exactly the sector drawing as it always
     // was. The chromosome no longer needs it, because the nucleotides are drawn from the list of particles instead.
     bool JudgeTheWholeBlockOfVoxelsAndNotOnlyItsCorner{ false };
+    // [V43 2027-01] writes one line for every picture saying what the two tables handed to the card hold, so that two pictures of a standing
+    // camera can be compared. Costs one walk over the atoms, so it is meant for looking into a fault and not for ordinary work.
+    bool CheckTheTablesOfParticlesAndAtomsSentToTheCard{ false };
 public:
     float XLowToDrawInAtomScale{};
     float XHighToDrawInAtomScale{};

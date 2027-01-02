@@ -37,6 +37,29 @@ public:
     [[nodiscard]] bool FindTheSecondVoxelOfNucleotideTowardsItsNeighbour(const Particle* ParticleBefore, UnsignedInt PosX, UnsignedInt PosY, UnsignedInt PosZ, UnsignedInt& SecondPosX, UnsignedInt& SecondPosY, UnsignedInt& SecondPosZ) const;
     mutable UnsignedInt NumberOfNucleotidesWhichTookASecondVoxel{};
     mutable UnsignedInt NumberOfNucleotidesWhichCouldNotTakeASecondVoxel{};
+    // [V44 2027-01] THE SQUARE OF FOUR VOXELS WHICH HOLDS ONE WHOLE BASE PAIR
+    struct OneVoxelOfASquareOfABasePair
+    {
+        UnsignedInt X{}, Y{}, Z{};
+    };
+    struct SquareOfFourVoxelsOfOneBasePair
+    {
+        OneVoxelOfASquareOfABasePair VoxelsOfTheFirstStrand[2];
+        OneVoxelOfASquareOfABasePair VoxelsOfTheSecondStrand[2];
+    };
+    // how two voxels meet: 1 by a wall, 2 by an edge, 3 by a corner, 0 when they do not touch at all or are one and the same voxel
+    [[nodiscard]] static UnsignedInt HowTwoVoxelsMeet(UnsignedInt X1, UnsignedInt Y1, UnsignedInt Z1, UnsignedInt X2, UnsignedInt Y2, UnsignedInt Z2);
+    // the closest way the two voxels of one half of a square meet any voxel of the nucleotide before it, 0 when they do not touch it
+    [[nodiscard]] static UnsignedInt HowAHalfOfASquareMeetsTheNucleotideBefore(const Particle* ParticleBefore, const OneVoxelOfASquareOfABasePair VoxelsOfThisHalf[2]);
+    [[nodiscard]] bool FindASquareOfFourFreeVoxelsForOneBasePair(const Particle* ParticleOfTheFirstStrandBefore, const Particle* ParticleOfTheSecondStrandBefore, UnsignedInt WantedPosXOfTheFirstStrand, UnsignedInt WantedPosYOfTheFirstStrand, UnsignedInt WantedPosZOfTheFirstStrand, UnsignedInt WantedPosXOfTheSecondStrand, UnsignedInt WantedPosYOfTheSecondStrand, UnsignedInt WantedPosZOfTheSecondStrand, SquareOfFourVoxelsOfOneBasePair& SquareFound) const;
+    bool DrawOneBasePairAsASquareOfFourVoxels(Particle*& ParticlePreviousOfTheFirstStrand, Particle*& ParticlePreviousOfTheSecondStrand, const NucleotideOfChromosomePosition& PositionOfTheFirstStrand, const NucleotideOfChromosomePosition& PositionOfTheSecondStrand, char LetterOfTheFirstStrand, char LetterOfTheSecondStrand, UnsignedInt IndexOfBasePair, double NanometresPerVoxel, double CentreOfSpaceInVoxels, UnsignedInt& NumberOfNucleotidesMovedToFreeVoxel, UnsignedInt& NumberOfNucleotidesNotPlaced);
+    mutable UnsignedInt NumberOfBasePairsPlacedAsASquare{};
+    mutable UnsignedInt NumberOfBasePairsForWhichNoSquareCouldBeFound{};
+    mutable UnsignedInt NumberOfSquaresMeetingTheOneBeforeByAWallOrAnEdgeOnBothStrands{};
+    mutable UnsignedInt NumberOfSquaresMeetingTheOneBeforeByAWallOrAnEdgeOnOneStrandOnly{};
+    mutable UnsignedInt NumberOfSquaresMeetingTheOneBeforeOnlyByACorner{};
+    mutable UnsignedInt NumberOfSquaresNotMeetingTheOneBeforeAtAll{};
+    mutable UnsignedInt GreatestDistanceEverNeededToFindASquare{};
     // how many particles the chromosome is going to be in a space of this size - two per base pair at nucleotide resolution, one per bead of
     // ten base pairs below it
     [[nodiscard]] static UnsignedInt GetExpectedNumberOfParticlesOfChromosome(UnsignedInt SizeOfSimulationSpaceInEachDimension);

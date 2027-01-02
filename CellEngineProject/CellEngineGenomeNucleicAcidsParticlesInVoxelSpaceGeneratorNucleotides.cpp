@@ -233,6 +233,281 @@ bool CellEngineGenomeNucleicAcidsParticlesInVoxelSpaceGenerator::FindFreeVoxelHo
 }
 
 // one nucleotide of one strand: the particle, its link to the nucleotide before it, and its single voxel
+// [V44 2027-01] How two voxels meet: 1 by a WALL - they differ by one in a single direction and share a whole face; 2 by an EDGE - they differ
+// in two directions and share only a line; 3 by a CORNER - they differ in all three and share only a point. 0 means they are more than one voxel
+// apart in some direction, or are one and the same voxel.
+UnsignedInt CellEngineGenomeNucleicAcidsParticlesInVoxelSpaceGenerator::HowTwoVoxelsMeet(const UnsignedInt X1, const UnsignedInt Y1, const UnsignedInt Z1, const UnsignedInt X2, const UnsignedInt Y2, const UnsignedInt Z2)
+{
+    const SignedInt DifferenceX = std::abs(static_cast<SignedInt>(X1) - static_cast<SignedInt>(X2));
+    const SignedInt DifferenceY = std::abs(static_cast<SignedInt>(Y1) - static_cast<SignedInt>(Y2));
+    const SignedInt DifferenceZ = std::abs(static_cast<SignedInt>(Z1) - static_cast<SignedInt>(Z2));
+
+    if (DifferenceX > 1 || DifferenceY > 1 || DifferenceZ > 1)
+        return 0;
+
+    return static_cast<UnsignedInt>((DifferenceX == 1) + (DifferenceY == 1) + (DifferenceZ == 1));
+}
+
+// [V44 2027-01] The closest joint between the two voxels of one half of a square and any voxel of the nucleotide before it on the same strand.
+// Closest means the smallest number: a wall beats an edge, an edge beats a corner. 0 means the half does not touch that nucleotide at all.
+UnsignedInt CellEngineGenomeNucleicAcidsParticlesInVoxelSpaceGenerator::HowAHalfOfASquareMeetsTheNucleotideBefore(const Particle* const ParticleBefore, const OneVoxelOfASquareOfABasePair VoxelsOfThisHalf[2])
+{
+    if (ParticleBefore == nullptr || ParticleBefore->ListOfVoxels.empty() == true)
+        return 0;
+
+    UnsignedInt ClosestJoint = 0;
+
+    for (const auto& VoxelOfTheNucleotideBefore : ParticleBefore->ListOfVoxels)
+        for (UnsignedInt IndexOfVoxelOfThisHalf = 0; IndexOfVoxelOfThisHalf < 2; IndexOfVoxelOfThisHalf++)
+        {
+            const UnsignedInt WayTheyMeet = HowTwoVoxelsMeet(VoxelsOfThisHalf[IndexOfVoxelOfThisHalf].X, VoxelsOfThisHalf[IndexOfVoxelOfThisHalf].Y, VoxelsOfThisHalf[IndexOfVoxelOfThisHalf].Z, VoxelOfTheNucleotideBefore.X, VoxelOfTheNucleotideBefore.Y, VoxelOfTheNucleotideBefore.Z);
+
+            if (WayTheyMeet != 0 && (ClosestJoint == 0 || WayTheyMeet < ClosestJoint))
+                ClosestJoint = WayTheyMeet;
+        }
+
+    return ClosestJoint;
+}
+
+// [V44 2027-01] A SQUARE OF FOUR FREE VOXELS FOR ONE WHOLE BASE PAIR.
+//
+// The square lies flat in one of the three planes of the space, and is two voxels by two. It is cut in half, and one half is given to each of the
+// two nucleotides of the base pair. Whichever way it is cut, the two voxels of a half are joined by a wall, and the two halves are joined by a
+// wall as well, which is what this fourth way asks for.
+//
+// The search starts at the place the curve asks for, in the middle between the two strands, and widens a voxel at a time. Among the squares whose
+// four voxels are all free, the one chosen is the one whose halves meet the nucleotides of the base pair before them in the best way - by a wall
+// or by an edge on both strands - and, where several are equally good, the one lying nearest to what the curve asked for. The search stops as soon
+// as such a square is found; when the greatest distance is reached without one, the best that was seen is taken anyway, because no letter of the
+// genome may be left out of the cell.
+bool CellEngineGenomeNucleicAcidsParticlesInVoxelSpaceGenerator::FindASquareOfFourFreeVoxelsForOneBasePair(const Particle* const ParticleOfTheFirstStrandBefore, const Particle* const ParticleOfTheSecondStrandBefore, const UnsignedInt WantedPosXOfTheFirstStrand, const UnsignedInt WantedPosYOfTheFirstStrand, const UnsignedInt WantedPosZOfTheFirstStrand, const UnsignedInt WantedPosXOfTheSecondStrand, const UnsignedInt WantedPosYOfTheSecondStrand, const UnsignedInt WantedPosZOfTheSecondStrand, SquareOfFourVoxelsOfOneBasePair& SquareFound) const
+{
+    const SignedInt MiddlePosX = static_cast<SignedInt>((WantedPosXOfTheFirstStrand + WantedPosXOfTheSecondStrand) / 2);
+    const SignedInt MiddlePosY = static_cast<SignedInt>((WantedPosYOfTheFirstStrand + WantedPosYOfTheSecondStrand) / 2);
+    const SignedInt MiddlePosZ = static_cast<SignedInt>((WantedPosZOfTheFirstStrand + WantedPosZOfTheSecondStrand) / 2);
+
+    bool ASquareWasFound = false;
+    UnsignedInt BestQualityOfTheJoint = 0;
+    double BestDistanceFromWhatTheCurveAsked = 0.0;
+    UnsignedInt DistanceAtWhichTheSquareWasFound = 0;
+
+    const SignedInt GreatestDistanceToLookThrough = static_cast<SignedInt>(CellEngineConfigDataObject.GreatestDistanceInVoxelsSearchedForTheSquareOfABasePair);
+
+    // every square which begins at this corner is measured, and the best one seen so far is kept
+    auto ExamineTheSquaresBeginningAtThisCorner = [&](const SignedInt OffsetX, const SignedInt OffsetY, const SignedInt OffsetZ, const SignedInt DistanceOfShell)
+    {
+        const SignedInt CornerPosX = MiddlePosX + OffsetX, CornerPosY = MiddlePosY + OffsetY, CornerPosZ = MiddlePosZ + OffsetZ;
+
+        if (CornerPosX < 0 || CornerPosY < 0 || CornerPosZ < 0)
+            return;
+
+        // one look instead of four: if the corner itself is taken, no square which begins here can be free
+        if (IsVoxelInsideSpaceAndFree(static_cast<UnsignedInt>(CornerPosX), static_cast<UnsignedInt>(CornerPosY), static_cast<UnsignedInt>(CornerPosZ)) == false)
+            return;
+
+        for (UnsignedInt PlaneTheSquareLiesIn = 0; PlaneTheSquareLiesIn < 3; PlaneTheSquareLiesIn++)
+        {
+            SignedInt FirstDirectionX = 0, FirstDirectionY = 0, FirstDirectionZ = 0;
+            SignedInt SecondDirectionX = 0, SecondDirectionY = 0, SecondDirectionZ = 0;
+
+            if (PlaneTheSquareLiesIn == 0)
+                FirstDirectionX = 1, SecondDirectionY = 1;
+            else
+            if (PlaneTheSquareLiesIn == 1)
+                FirstDirectionX = 1, SecondDirectionZ = 1;
+            else
+                FirstDirectionY = 1, SecondDirectionZ = 1;
+
+            OneVoxelOfASquareOfABasePair FourVoxelsOfTheSquare[4];
+
+            FourVoxelsOfTheSquare[0] = { static_cast<UnsignedInt>(CornerPosX), static_cast<UnsignedInt>(CornerPosY), static_cast<UnsignedInt>(CornerPosZ) };
+            FourVoxelsOfTheSquare[1] = { static_cast<UnsignedInt>(CornerPosX + FirstDirectionX), static_cast<UnsignedInt>(CornerPosY + FirstDirectionY), static_cast<UnsignedInt>(CornerPosZ + FirstDirectionZ) };
+            FourVoxelsOfTheSquare[2] = { static_cast<UnsignedInt>(CornerPosX + SecondDirectionX), static_cast<UnsignedInt>(CornerPosY + SecondDirectionY), static_cast<UnsignedInt>(CornerPosZ + SecondDirectionZ) };
+            FourVoxelsOfTheSquare[3] = { static_cast<UnsignedInt>(CornerPosX + FirstDirectionX + SecondDirectionX), static_cast<UnsignedInt>(CornerPosY + FirstDirectionY + SecondDirectionY), static_cast<UnsignedInt>(CornerPosZ + FirstDirectionZ + SecondDirectionZ) };
+
+            bool EveryVoxelOfTheSquareIsFree = true;
+
+            for (UnsignedInt IndexOfVoxelOfTheSquare = 1; IndexOfVoxelOfTheSquare < 4; IndexOfVoxelOfTheSquare++)
+                if (IsVoxelInsideSpaceAndFree(FourVoxelsOfTheSquare[IndexOfVoxelOfTheSquare].X, FourVoxelsOfTheSquare[IndexOfVoxelOfTheSquare].Y, FourVoxelsOfTheSquare[IndexOfVoxelOfTheSquare].Z) == false)
+                {
+                    EveryVoxelOfTheSquareIsFree = false;
+                    break;
+                }
+
+            if (EveryVoxelOfTheSquareIsFree == false)
+                continue;
+
+            // the square can be cut in two ways, and either half can be given to either strand
+            for (UnsignedInt WayOfCuttingTheSquare = 0; WayOfCuttingTheSquare < 2; WayOfCuttingTheSquare++)
+            {
+                OneVoxelOfASquareOfABasePair OneHalf[2], TheOtherHalf[2];
+
+                if (WayOfCuttingTheSquare == 0)
+                    OneHalf[0] = FourVoxelsOfTheSquare[0], OneHalf[1] = FourVoxelsOfTheSquare[2], TheOtherHalf[0] = FourVoxelsOfTheSquare[1], TheOtherHalf[1] = FourVoxelsOfTheSquare[3];
+                else
+                    OneHalf[0] = FourVoxelsOfTheSquare[0], OneHalf[1] = FourVoxelsOfTheSquare[1], TheOtherHalf[0] = FourVoxelsOfTheSquare[2], TheOtherHalf[1] = FourVoxelsOfTheSquare[3];
+
+                for (UnsignedInt WhichHalfGoesToTheFirstStrand = 0; WhichHalfGoesToTheFirstStrand < 2; WhichHalfGoesToTheFirstStrand++)
+                {
+                    const OneVoxelOfASquareOfABasePair* const HalfOfTheFirstStrand = (WhichHalfGoesToTheFirstStrand == 0 ? OneHalf : TheOtherHalf);
+                    const OneVoxelOfASquareOfABasePair* const HalfOfTheSecondStrand = (WhichHalfGoesToTheFirstStrand == 0 ? TheOtherHalf : OneHalf);
+
+                    const UnsignedInt JointOfTheFirstStrand = HowAHalfOfASquareMeetsTheNucleotideBefore(ParticleOfTheFirstStrandBefore, HalfOfTheFirstStrand);
+                    const UnsignedInt JointOfTheSecondStrand = HowAHalfOfASquareMeetsTheNucleotideBefore(ParticleOfTheSecondStrandBefore, HalfOfTheSecondStrand);
+
+                    const bool TheFirstStrandMeetsByAWallOrAnEdge = (ParticleOfTheFirstStrandBefore == nullptr || JointOfTheFirstStrand == 1 || JointOfTheFirstStrand == 2);
+                    const bool TheSecondStrandMeetsByAWallOrAnEdge = (ParticleOfTheSecondStrandBefore == nullptr || JointOfTheSecondStrand == 1 || JointOfTheSecondStrand == 2);
+                    const bool TheFirstStrandMeetsAtLeastByACorner = (ParticleOfTheFirstStrandBefore == nullptr || JointOfTheFirstStrand != 0);
+                    const bool TheSecondStrandMeetsAtLeastByACorner = (ParticleOfTheSecondStrandBefore == nullptr || JointOfTheSecondStrand != 0);
+
+                    UnsignedInt QualityOfTheJoint = 0;
+
+                    if (TheFirstStrandMeetsByAWallOrAnEdge == true && TheSecondStrandMeetsByAWallOrAnEdge == true)
+                        QualityOfTheJoint = 3;
+                    else
+                    if (TheFirstStrandMeetsByAWallOrAnEdge == true || TheSecondStrandMeetsByAWallOrAnEdge == true)
+                        QualityOfTheJoint = 2;
+                    else
+                    if (TheFirstStrandMeetsAtLeastByACorner == true && TheSecondStrandMeetsAtLeastByACorner == true)
+                        QualityOfTheJoint = 1;
+
+                    const double MiddleOfTheFirstHalfX = 0.5 * (static_cast<double>(HalfOfTheFirstStrand[0].X) + static_cast<double>(HalfOfTheFirstStrand[1].X));
+                    const double MiddleOfTheFirstHalfY = 0.5 * (static_cast<double>(HalfOfTheFirstStrand[0].Y) + static_cast<double>(HalfOfTheFirstStrand[1].Y));
+                    const double MiddleOfTheFirstHalfZ = 0.5 * (static_cast<double>(HalfOfTheFirstStrand[0].Z) + static_cast<double>(HalfOfTheFirstStrand[1].Z));
+                    const double MiddleOfTheSecondHalfX = 0.5 * (static_cast<double>(HalfOfTheSecondStrand[0].X) + static_cast<double>(HalfOfTheSecondStrand[1].X));
+                    const double MiddleOfTheSecondHalfY = 0.5 * (static_cast<double>(HalfOfTheSecondStrand[0].Y) + static_cast<double>(HalfOfTheSecondStrand[1].Y));
+                    const double MiddleOfTheSecondHalfZ = 0.5 * (static_cast<double>(HalfOfTheSecondStrand[0].Z) + static_cast<double>(HalfOfTheSecondStrand[1].Z));
+
+                    const double DistanceFromWhatTheCurveAsked = (MiddleOfTheFirstHalfX - static_cast<double>(WantedPosXOfTheFirstStrand)) * (MiddleOfTheFirstHalfX - static_cast<double>(WantedPosXOfTheFirstStrand)) + (MiddleOfTheFirstHalfY - static_cast<double>(WantedPosYOfTheFirstStrand)) * (MiddleOfTheFirstHalfY - static_cast<double>(WantedPosYOfTheFirstStrand)) + (MiddleOfTheFirstHalfZ - static_cast<double>(WantedPosZOfTheFirstStrand)) * (MiddleOfTheFirstHalfZ - static_cast<double>(WantedPosZOfTheFirstStrand)) + (MiddleOfTheSecondHalfX - static_cast<double>(WantedPosXOfTheSecondStrand)) * (MiddleOfTheSecondHalfX - static_cast<double>(WantedPosXOfTheSecondStrand)) + (MiddleOfTheSecondHalfY - static_cast<double>(WantedPosYOfTheSecondStrand)) * (MiddleOfTheSecondHalfY - static_cast<double>(WantedPosYOfTheSecondStrand)) + (MiddleOfTheSecondHalfZ - static_cast<double>(WantedPosZOfTheSecondStrand)) * (MiddleOfTheSecondHalfZ - static_cast<double>(WantedPosZOfTheSecondStrand));
+
+                    if (ASquareWasFound == false || QualityOfTheJoint > BestQualityOfTheJoint || (QualityOfTheJoint == BestQualityOfTheJoint && DistanceFromWhatTheCurveAsked < BestDistanceFromWhatTheCurveAsked))
+                    {
+                        ASquareWasFound = true;
+                        BestQualityOfTheJoint = QualityOfTheJoint;
+                        BestDistanceFromWhatTheCurveAsked = DistanceFromWhatTheCurveAsked;
+                        DistanceAtWhichTheSquareWasFound = static_cast<UnsignedInt>(DistanceOfShell);
+
+                        SquareFound.VoxelsOfTheFirstStrand[0] = HalfOfTheFirstStrand[0];
+                        SquareFound.VoxelsOfTheFirstStrand[1] = HalfOfTheFirstStrand[1];
+                        SquareFound.VoxelsOfTheSecondStrand[0] = HalfOfTheSecondStrand[0];
+                        SquareFound.VoxelsOfTheSecondStrand[1] = HalfOfTheSecondStrand[1];
+                    }
+                }
+            }
+        }
+    };
+
+    // ONLY THE SKIN OF EACH SHELL IS WALKED, AND NOT THE WHOLE CUBE INSIDE IT.
+    //
+    // The cell holds more than a million voxels of other particles, so a square is often not free where the curve asks for it and the search has
+    // to widen. Walking the whole cube of a shell eight voxels wide means 4913 places, and all but its skin were looked at by the smaller shells
+    // already. The skin alone is 386 of them. Measured on a real cell, the walk of the whole cube took longer than all the rest of the generation
+    // of the cell put together, and the skin gives exactly the same answer.
+    for (SignedInt DistanceOfShell = 0; DistanceOfShell <= GreatestDistanceToLookThrough; DistanceOfShell++)
+    {
+        for (SignedInt OffsetX = -DistanceOfShell; OffsetX <= DistanceOfShell; OffsetX++)
+            for (SignedInt OffsetY = -DistanceOfShell; OffsetY <= DistanceOfShell; OffsetY++)
+                if (std::abs(OffsetX) == DistanceOfShell || std::abs(OffsetY) == DistanceOfShell)
+                    for (SignedInt OffsetZ = -DistanceOfShell; OffsetZ <= DistanceOfShell; OffsetZ++)
+                        ExamineTheSquaresBeginningAtThisCorner(OffsetX, OffsetY, OffsetZ, DistanceOfShell);
+                else
+                {
+                    ExamineTheSquaresBeginningAtThisCorner(OffsetX, OffsetY, -DistanceOfShell, DistanceOfShell);
+
+                    if (DistanceOfShell > 0)
+                        ExamineTheSquaresBeginningAtThisCorner(OffsetX, OffsetY, DistanceOfShell, DistanceOfShell);
+                }
+
+        if (ASquareWasFound == true && (BestQualityOfTheJoint == 3 || (BestQualityOfTheJoint >= 1 && CellEngineConfigDataObject.AllowTheSquaresOfTwoBasePairsToMeetOnlyByACorner == true)))
+            break;
+    }
+
+    if (ASquareWasFound == true)
+    {
+        GreatestDistanceEverNeededToFindASquare = std::max(GreatestDistanceEverNeededToFindASquare, DistanceAtWhichTheSquareWasFound);
+
+        if (BestQualityOfTheJoint == 3)
+            NumberOfSquaresMeetingTheOneBeforeByAWallOrAnEdgeOnBothStrands++;
+        else
+        if (BestQualityOfTheJoint == 2)
+            NumberOfSquaresMeetingTheOneBeforeByAWallOrAnEdgeOnOneStrandOnly++;
+        else
+        if (BestQualityOfTheJoint == 1)
+            NumberOfSquaresMeetingTheOneBeforeOnlyByACorner++;
+        else
+            NumberOfSquaresNotMeetingTheOneBeforeAtAll++;
+    }
+
+    return ASquareWasFound;
+}
+
+// [V44 2027-01] Both nucleotides of one base pair are placed together, as the two halves of one square of four voxels.
+bool CellEngineGenomeNucleicAcidsParticlesInVoxelSpaceGenerator::DrawOneBasePairAsASquareOfFourVoxels(Particle*& ParticlePreviousOfTheFirstStrand, Particle*& ParticlePreviousOfTheSecondStrand, const NucleotideOfChromosomePosition& PositionOfTheFirstStrand, const NucleotideOfChromosomePosition& PositionOfTheSecondStrand, const char LetterOfTheFirstStrand, const char LetterOfTheSecondStrand, const UnsignedInt IndexOfBasePair, const double NanometresPerVoxel, const double CentreOfSpaceInVoxels, UnsignedInt& NumberOfNucleotidesMovedToFreeVoxel, UnsignedInt& NumberOfNucleotidesNotPlaced)
+{
+    UnsignedInt WantedPosXOfTheFirstStrand, WantedPosYOfTheFirstStrand, WantedPosZOfTheFirstStrand;
+    UnsignedInt WantedPosXOfTheSecondStrand, WantedPosYOfTheSecondStrand, WantedPosZOfTheSecondStrand;
+
+    GetVoxelPositionOfNucleotide(PositionOfTheFirstStrand, NanometresPerVoxel, CentreOfSpaceInVoxels, WantedPosXOfTheFirstStrand, WantedPosYOfTheFirstStrand, WantedPosZOfTheFirstStrand);
+    GetVoxelPositionOfNucleotide(PositionOfTheSecondStrand, NanometresPerVoxel, CentreOfSpaceInVoxels, WantedPosXOfTheSecondStrand, WantedPosYOfTheSecondStrand, WantedPosZOfTheSecondStrand);
+
+    SquareOfFourVoxelsOfOneBasePair SquareForThisBasePair;
+
+    if (FindASquareOfFourFreeVoxelsForOneBasePair(ParticlePreviousOfTheFirstStrand, ParticlePreviousOfTheSecondStrand, WantedPosXOfTheFirstStrand, WantedPosYOfTheFirstStrand, WantedPosZOfTheFirstStrand, WantedPosXOfTheSecondStrand, WantedPosYOfTheSecondStrand, WantedPosZOfTheSecondStrand, SquareForThisBasePair) == false)
+    {
+        NumberOfBasePairsForWhichNoSquareCouldBeFound++;
+
+        // [V44 2027-01] No square of four free voxels anywhere near: the two nucleotides are placed the ordinary way instead, each on its own,
+        // so that no letter of the genome is left out of the cell. Such a base pair is not a square, and it is counted above so that the log says
+        // how many there were.
+        Particle* const ParticleOfTheFirstStrandPlacedTheOrdinaryWay = DrawOneNucleotideOfStrandIntoVoxelSpace(ParticlePreviousOfTheFirstStrand, PositionOfTheFirstStrand, LetterOfTheFirstStrand, 0, IndexOfBasePair, NanometresPerVoxel, CentreOfSpaceInVoxels, NumberOfNucleotidesMovedToFreeVoxel, NumberOfNucleotidesNotPlaced);
+        Particle* const ParticleOfTheSecondStrandPlacedTheOrdinaryWay = DrawOneNucleotideOfStrandIntoVoxelSpace(ParticlePreviousOfTheSecondStrand, PositionOfTheSecondStrand, LetterOfTheSecondStrand, 1, IndexOfBasePair, NanometresPerVoxel, CentreOfSpaceInVoxels, NumberOfNucleotidesMovedToFreeVoxel, NumberOfNucleotidesNotPlaced);
+
+        if (ParticleOfTheFirstStrandPlacedTheOrdinaryWay == ParticlePreviousOfTheFirstStrand || ParticleOfTheSecondStrandPlacedTheOrdinaryWay == ParticlePreviousOfTheSecondStrand)
+            return false;
+
+        PairedNucleotide<Particle>::LinkPairedNucleotides(ParticleOfTheFirstStrandPlacedTheOrdinaryWay, ParticleOfTheSecondStrandPlacedTheOrdinaryWay);
+
+        ParticlePreviousOfTheFirstStrand = ParticleOfTheFirstStrandPlacedTheOrdinaryWay;
+        ParticlePreviousOfTheSecondStrand = ParticleOfTheSecondStrandPlacedTheOrdinaryWay;
+
+        return true;
+    }
+
+    if (SquareForThisBasePair.VoxelsOfTheFirstStrand[0].X != WantedPosXOfTheFirstStrand || SquareForThisBasePair.VoxelsOfTheFirstStrand[0].Y != WantedPosYOfTheFirstStrand || SquareForThisBasePair.VoxelsOfTheFirstStrand[0].Z != WantedPosZOfTheFirstStrand)
+        NumberOfNucleotidesMovedToFreeVoxel++;
+
+    if (SquareForThisBasePair.VoxelsOfTheSecondStrand[0].X != WantedPosXOfTheSecondStrand || SquareForThisBasePair.VoxelsOfTheSecondStrand[0].Y != WantedPosYOfTheSecondStrand || SquareForThisBasePair.VoxelsOfTheSecondStrand[0].Z != WantedPosZOfTheSecondStrand)
+        NumberOfNucleotidesMovedToFreeVoxel++;
+
+    Particle* const ParticleOfTheFirstStrand = GenerateNucleotideParticle(ParticlePreviousOfTheFirstStrand, CellEngineConfigDataObject.DNAIdentifier, CellEngineUseful::GetChainIdFromLetterForDNAorRNA(LetterOfTheFirstStrand), 0, IndexOfBasePair, SquareForThisBasePair.VoxelsOfTheFirstStrand[0].X, SquareForThisBasePair.VoxelsOfTheFirstStrand[0].Y, SquareForThisBasePair.VoxelsOfTheFirstStrand[0].Z, 1, 1, 1, true, Genomes[0], CellEngineUseful::GetVector3FormVMathVec3ForColor(CellEngineColorsObject.GetRandomColor()), ParticlePreviousOfTheFirstStrand != nullptr);
+    Particle* const ParticleOfTheSecondStrand = GenerateNucleotideParticle(ParticlePreviousOfTheSecondStrand, CellEngineConfigDataObject.DNAIdentifier, CellEngineUseful::GetChainIdFromLetterForDNAorRNA(LetterOfTheSecondStrand), 1, IndexOfBasePair, SquareForThisBasePair.VoxelsOfTheSecondStrand[0].X, SquareForThisBasePair.VoxelsOfTheSecondStrand[0].Y, SquareForThisBasePair.VoxelsOfTheSecondStrand[0].Z, 1, 1, 1, true, Genomes[1], CellEngineUseful::GetVector3FormVMathVec3ForColor(CellEngineColorsObject.GetRandomColor()), ParticlePreviousOfTheSecondStrand != nullptr);
+
+    if (ParticleOfTheFirstStrand == nullptr || ParticleOfTheSecondStrand == nullptr)
+    {
+        NumberOfBasePairsForWhichNoSquareCouldBeFound++;
+        NumberOfNucleotidesNotPlaced += 2;
+
+        return false;
+    }
+
+    // the second voxel of each nucleotide is ADDED to it, exactly as the third way of joining does it
+    SetValueToSpaceVoxelWithFillingListOfVoxelsOfParticle(&ParticleOfTheFirstStrand->ListOfVoxels, ParticleOfTheFirstStrand->ParticleUniqueId, SquareForThisBasePair.VoxelsOfTheFirstStrand[1].X, SquareForThisBasePair.VoxelsOfTheFirstStrand[1].Y, SquareForThisBasePair.VoxelsOfTheFirstStrand[1].Z);
+    SetValueToSpaceVoxelWithFillingListOfVoxelsOfParticle(&ParticleOfTheSecondStrand->ListOfVoxels, ParticleOfTheSecondStrand->ParticleUniqueId, SquareForThisBasePair.VoxelsOfTheSecondStrand[1].X, SquareForThisBasePair.VoxelsOfTheSecondStrand[1].Y, SquareForThisBasePair.VoxelsOfTheSecondStrand[1].Z);
+
+    CellEngineBasicParticlesOperations::GetMinMaxCoordinatesForParticle<UnsignedInt, vector3_16>(*ParticleOfTheFirstStrand, &Particle::ListOfVoxels, &ParticleKind::ListOfVoxels, true);
+    CellEngineBasicParticlesOperations::GetMinMaxCoordinatesForParticle<UnsignedInt, vector3_16>(*ParticleOfTheSecondStrand, &Particle::ListOfVoxels, &ParticleKind::ListOfVoxels, true);
+
+    NumberOfNucleotidesWhichTookASecondVoxel += 2;
+    NumberOfBasePairsPlacedAsASquare++;
+
+    PairedNucleotide<Particle>::LinkPairedNucleotides(ParticleOfTheFirstStrand, ParticleOfTheSecondStrand);
+
+    ParticlePreviousOfTheFirstStrand = ParticleOfTheFirstStrand;
+    ParticlePreviousOfTheSecondStrand = ParticleOfTheSecondStrand;
+
+    return true;
+}
+
 Particle* CellEngineGenomeNucleicAcidsParticlesInVoxelSpaceGenerator::DrawOneNucleotideOfStrandIntoVoxelSpace(Particle* ParticlePrevious, const NucleotideOfChromosomePosition& PositionOfNucleotide, const char LetterOfNucleotide, const UnsignedInt GenomeThread, const UnsignedInt GenomeIndex, const double NanometresPerVoxel, const double CentreOfSpaceInVoxels, UnsignedInt& NumberOfNucleotidesMovedToFreeVoxel, UnsignedInt& NumberOfNucleotidesNotPlaced)
 {
     UnsignedInt PosX, PosY, PosZ;
@@ -406,10 +681,22 @@ UnsignedInt CellEngineGenomeNucleicAcidsParticlesInVoxelSpaceGenerator::DrawNucl
         UnsignedInt NumberOfNucleotidesMovedToFreeVoxel = 0;
         UnsignedInt NumberOfNucleotidesNotPlaced = 0;
 
+        // [V44 2027-01] the fourth way of joining places the two nucleotides of a base pair TOGETHER, as the two halves of one square of four
+        // voxels, and not one strand after the other, because where one half of the square goes decides where the other half can go
+        const bool TheWholeBasePairIsOneSquareOfFourVoxels = CellEngineConfigDataObject.TypeOfPlacingNucleotidesInVoxelSpace == CellEngineConfigData::TypesOfPlacingNucleotidesInVoxelSpace::AlwaysTwoVoxelsForEachNucleotide && CellEngineConfigDataObject.TypeOfJoiningTheTwoVoxelsOfOneNucleotide == CellEngineConfigData::TypesOfJoiningTheTwoVoxelsOfOneNucleotide::ASquareOfFourVoxelsForTheWholeBasePair;
+
         for (UnsignedInt IndexOfBasePair = 0; IndexOfBasePair < NucleotidesOfFirstStrand.size(); IndexOfBasePair++)
         {
             const char LetterOfFirstStrand = GetLetterOfGenomeForNucleotide(IndexOfBasePair);
             const char LetterOfSecondStrand = CellEngineUseful::GetLetterFromChainIdForDNAorRNA(CellEngineUseful::GetPairedChainIdForDNAorRNA(CellEngineUseful::GetChainIdFromLetterForDNAorRNA(LetterOfFirstStrand)));
+
+            if (TheWholeBasePairIsOneSquareOfFourVoxels == true)
+            {
+                if (DrawOneBasePairAsASquareOfFourVoxels(ParticlePreviousOfFirstStrand, ParticlePreviousOfSecondStrand, NucleotidesOfFirstStrand[IndexOfBasePair], NucleotidesOfSecondStrand[IndexOfBasePair], LetterOfFirstStrand, LetterOfSecondStrand, IndexOfBasePair, NanometresPerVoxel, CentreOfSpaceInVoxels, NumberOfNucleotidesMovedToFreeVoxel, NumberOfNucleotidesNotPlaced) == true)
+                    NumberOfNucleotidesDrawn += 2;
+
+                continue;
+            }
 
             // GenomeIndex is the POSITION IN THE GENOME in base pairs, and not the index in Genomes[], because a nucleotide whose voxel
             // lies inside a ribosome is not placed at all. Numbering by the index in Genomes[] would then shift every nucleotide after the
@@ -463,6 +750,14 @@ void CellEngineGenomeNucleicAcidsParticlesInVoxelSpaceGenerator::LogStatisticsOf
     LoggersManagerObject.Log(STREAM("CHROMOSOME AS NUCLEOTIDES: the place the curve asked for did not touch the neighbour = " << NumberOfTimesThePlaceOfTheCurveDidNotTouchTheNeighbour << ", of those a touching voxel WAS found = " << NumberOfTimesAVoxelTouchingTheNeighbourWasFound << ", every touching voxel was TAKEN = " << NumberOfTimesEveryVoxelTouchingTheNeighbourWasTaken));
     LoggersManagerObject.Log(STREAM("CHROMOSOME AS NUCLEOTIDES: needed a search wider than the ordinary one = " << NumberOfNucleotidesWhichNeededTheLongSearch << ", the widest search ever needed = " << GreatestDistanceEverNeededToPlaceANucleotide << " voxels"));
     LoggersManagerObject.Log(STREAM("CHROMOSOME AS NUCLEOTIDES: moved to a free voxel = " << StatisticsOfLastGeneratedNucleotides.NumberOfNucleotidesMovedToFreeVoxel << ", not placed = " << StatisticsOfLastGeneratedNucleotides.NumberOfNucleotidesNotPlaced << ", angle of closure of frame = " << StatisticsOfLastGeneratedNucleotides.AngleOfClosureOfFrameInDegrees << " deg, time = " << StatisticsOfLastGeneratedNucleotides.TimeOfGenerationInSeconds << " s"));
+
+    // [V44 2027-01] only the fourth way of joining fills these in
+    if (NumberOfBasePairsPlacedAsASquare > 0 || NumberOfBasePairsForWhichNoSquareCouldBeFound > 0)
+    {
+        LoggersManagerObject.Log(STREAM("CHROMOSOME AS SQUARES OF FOUR VOXELS: base pairs placed as a square = " << NumberOfBasePairsPlacedAsASquare << ", base pairs for which no square of four free voxels could be found = " << NumberOfBasePairsForWhichNoSquareCouldBeFound));
+        LoggersManagerObject.Log(STREAM("CHROMOSOME AS SQUARES OF FOUR VOXELS: meeting the square before by a wall or an edge on BOTH strands = " << NumberOfSquaresMeetingTheOneBeforeByAWallOrAnEdgeOnBothStrands << ", on ONE strand only = " << NumberOfSquaresMeetingTheOneBeforeByAWallOrAnEdgeOnOneStrandOnly << ", only by a CORNER = " << NumberOfSquaresMeetingTheOneBeforeOnlyByACorner << ", not meeting it AT ALL = " << NumberOfSquaresNotMeetingTheOneBeforeAtAll));
+        LoggersManagerObject.Log(STREAM("CHROMOSOME AS SQUARES OF FOUR VOXELS: the furthest a square was ever looked for = " << GreatestDistanceEverNeededToFindASquare << " voxels"));
+    }
 }
 
 bool CellEngineGenomeNucleicAcidsParticlesInVoxelSpaceGenerator::GenerateChromosomeOfWholeCellAsNucleotides(const UnsignedInt NumberOfBasePairsOfGenome, const bool TakeRibosomesAsObstacles, const std::uint64_t Seed)

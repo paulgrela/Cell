@@ -518,6 +518,7 @@ public:
             ImGui::Checkbox("Show Atoms In Each Part Of the Cell", &CellEngineConfigDataObject.ShowAtomsInEachPartOfTheCellWhenObserverIsFromOutside);
             ImGui::Checkbox("Draw DNA And RNA Of One Voxel Straight From The List Of Particles", &CellEngineConfigDataObject.DrawParticlesOfDNAAndRNAOfOneVoxelStraightFromTheListOfParticles);
             ImGui::Checkbox("Judge The Whole Block Of Voxels And Not Only Its Corner (slower)", &CellEngineConfigDataObject.JudgeTheWholeBlockOfVoxelsAndNotOnlyItsCorner);
+            ImGui::Checkbox("Check The Tables Of Particles And Atoms Sent To The Card (for looking into a fault)", &CellEngineConfigDataObject.CheckTheTablesOfParticlesAndAtomsSentToTheCard);
             ImGui::Checkbox("Draw Bonds Between Atoms", &CellEngineConfigDataObject.DrawBondsBetweenAtoms);
             ImGui::Checkbox("Render Objects", &CellEngineOpenGLVisualiserPointer->RenderObjectsBool);
         }
@@ -1309,10 +1310,15 @@ public:
                 CellEngineConfigDataObject.TypeOfPlacingNucleotidesInVoxelSpace = static_cast<CellEngineConfigData::TypesOfPlacingNucleotidesInVoxelSpace>(TypeOfPlacingNucleotidesInVoxelSpaceComboBoxItemsIndex);
 
                 // [V39 2027-01] how the two voxels of one and the same nucleotide meet each other - by a whole wall, by an edge, or by a corner
-                const char *TypeOfJoiningTheTwoVoxelsOfOneNucleotideComboBoxItems[] = { "As it comes out - the voxel nearest the neighbour is taken, which may share a wall, only an edge, or only a corner", "At least by an edge - a join by a corner alone can never happen", "At least by a wall - the nucleotide is always one solid block of two cubes" };
+                const char *TypeOfJoiningTheTwoVoxelsOfOneNucleotideComboBoxItems[] = { "As it comes out - the voxel nearest the neighbour is taken, which may share a wall, only an edge, or only a corner", "At least by an edge - a join by a corner alone can never happen", "At least by a wall - the nucleotide is always one solid block of two cubes", "A square of four voxels for the whole base pair - two voxels of the nucleotide joined by a wall, and the nucleotide paired with it alongside, also by a wall" };
                 static int TypeOfJoiningTheTwoVoxelsOfOneNucleotideComboBoxItemsIndex = static_cast<int>(CellEngineConfigDataObject.TypeOfJoiningTheTwoVoxelsOfOneNucleotide);
                 ImGui::Combo(" Way The Two Voxels Of One Nucleotide Are Joined", &TypeOfJoiningTheTwoVoxelsOfOneNucleotideComboBoxItemsIndex, TypeOfJoiningTheTwoVoxelsOfOneNucleotideComboBoxItems, IM_ARRAYSIZE(TypeOfJoiningTheTwoVoxelsOfOneNucleotideComboBoxItems));
                 CellEngineConfigDataObject.TypeOfJoiningTheTwoVoxelsOfOneNucleotide = static_cast<CellEngineConfigData::TypesOfJoiningTheTwoVoxelsOfOneNucleotide>(TypeOfJoiningTheTwoVoxelsOfOneNucleotideComboBoxItemsIndex);
+
+                // [V44 2027-01] belongs with the fourth way above: what to do when no square can be found which meets the square before it by a
+                // wall or by an edge, and how far to look for a square of four free voxels at all
+                ImGui::Checkbox(" Allow The Squares Of Two Base Pairs To Meet Only By A Corner", &CellEngineConfigDataObject.AllowTheSquaresOfTwoBasePairsToMeetOnlyByACorner);
+                ImGui::InputScalar(" Greatest Distance In Voxels Searched For The Square Of A Base Pair", ImGuiDataType_U64, &CellEngineConfigDataObject.GreatestDistanceInVoxelsSearchedForTheSquareOfABasePair);
 
                 // how far the axis of the chromosome advances for one base pair, in voxels - this alone decides how far the chromosome reaches.
                 // 1.5 carries it to the wall of the cell; 2.0 belongs with "always two voxels"; 1.0 leaves it in a ball in the middle.

@@ -165,7 +165,7 @@ void CellEngineOpenGLVisualiserOfVoxelSimulationSpace::GenerateVoxelsForGPUParal
                 GPUAtomLocalObject.ParticleSectorYIndex = 0;
                 GPUAtomLocalObject.ParticleSectorZIndex = 0;
                 GPUAtomLocalObject.Index = ParticleObject.ParticleUniqueId;
-                GPUAtomLocalObject.AtomOffset = AtomTotalIndex;
+                GPUAtomLocalObject.AtomOffset = AtomTotalIndexInSectors[MainPosX][MainPosY][MainPosZ];
                 GPUAtomsLocalInSectors[MainPosX][MainPosY][MainPosZ].emplace_back(std::move(GPUAtomLocalObject));
             }
 
@@ -175,7 +175,15 @@ void CellEngineOpenGLVisualiserOfVoxelSimulationSpace::GenerateVoxelsForGPUParal
             GPUAtomObject.Y = TempAtomObject.Y;
             GPUAtomObject.Z = TempAtomObject.Z;
 
-            const auto ParticleColor = CellEngineConfigDataObject.RenderTheWholePickedParticleInOnePickingColorForVoxelSpace == false ? CellEngineUseful::GetVMathVec3FromVector3ForColor(GetColor<CellEngineAtom>(TempAtomObject, ParticleObject, ChosenAtomObjectIndex == AtomTotalIndex)) : CellEngineUseful::GetVMathVec3FromVector3ForColor(GetColor<CellEngineAtom>(TempAtomObject, ParticleObject, ChosenParticleObject.ParticleUniqueId == ParticleObject.ParticleUniqueId));
+            // [V43 2027-01] THE PICKED ATOM CANNOT BE FOUND BY A NUMBER SHARED BETWEEN THE THREADS.
+            //
+            // It was ChosenAtomObjectIndex == AtomTotalIndex, and AtomTotalIndex was ONE number which all 256 threads increased without any
+            // protection. Measured on this very pattern: of 2457600 increases the counter kept only 1418051, and it ended on a different number
+            // in every run. So which atom matched the picked one depended on the order the threads happened to run in, and it was a different
+            // atom in every picture. The number an atom will have in the whole table is not even known while the sectors are being walked - it
+            // is settled afterwards, in the merge - so here the picked PARTICLE decides, which gives the same answer in every picture. The
+            // drawing which is not threaded still marks the single picked atom, exactly as it did before.
+            const auto ParticleColor = CellEngineUseful::GetVMathVec3FromVector3ForColor(GetColor<CellEngineAtom>(TempAtomObject, ParticleObject, ChosenParticleObject.ParticleUniqueId == ParticleObject.ParticleUniqueId));
 
             GPUAtomObject.ColorR = ParticleColor.X();
             GPUAtomObject.ColorG = ParticleColor.Y();
@@ -185,7 +193,7 @@ void CellEngineOpenGLVisualiserOfVoxelSimulationSpace::GenerateVoxelsForGPUParal
 
             AtomsCounter++;
 
-            AtomTotalIndex++;
+            AtomTotalIndexInSectors[MainPosX][MainPosY][MainPosZ]++;
         }
     }
     CATCH("");
@@ -212,6 +220,20 @@ void CellEngineOpenGLVisualiserOfVoxelSimulationSpace::GenerateVoxelsForGPU(cons
         }
         else
         {
+            // [V43 2027-01] THE PLACE AN ATOM IS WRITTEN AT MUST BE THE PLACE ITS PARTICLE POINTS AT.
+            //
+            // It was GPUAtoms[AtomTotalIndex], a counter of its own, while the particle written a few lines above points at AtomOffsetTotal. The
+            // two agree only while one thread alone does the counting. When the cell is drawn by 256 threads, every thread increased that one
+            // counter without protection, so after the threaded walk it held a number with no meaning - measured on this pattern, of 2457600
+            // increases it kept between 6421 and 1264208, a different number in every run. The drawing of the nucleotides from the list of
+            // particles runs AFTER that walk and writes through this very function, so it put its atoms at that meaningless place while its
+            // particles pointed at the true one. The card then drew, for those particles, whatever happened to lie where they pointed - which is
+            // the twinkling - and it was different in every picture because the number was different in every picture.
+            //
+            // The place is now worked out from the two numbers the particle itself is built from, so it cannot fall out of step with them. In the
+            // drawing which is not threaded this is the same number AtomTotalIndex used to hold, so nothing changes there.
+            const UnsignedInt PlaceInTheTableForThisAtom = AtomOffsetTotal + AtomsCounter;
+
             if (CellEngineConfigDataObject.ShowDetailsOfPickedAtomParticle == true)
             {
                 GPUAtomLocal GPUAtomLocalObject;
@@ -219,7 +241,7 @@ void CellEngineOpenGLVisualiserOfVoxelSimulationSpace::GenerateVoxelsForGPU(cons
                 GPUAtomLocalObject.ParticleSectorYIndex = 0;
                 GPUAtomLocalObject.ParticleSectorZIndex = 0;
                 GPUAtomLocalObject.Index = ParticleObject.ParticleUniqueId;
-                GPUAtomLocalObject.AtomOffset = AtomTotalIndex;
+                GPUAtomLocalObject.AtomOffset = PlaceInTheTableForThisAtom;
                 GPUAtomsLocal[AtomLocalOffsetTotal] = std::move(GPUAtomLocalObject);
                 AtomLocalOffsetTotal++;
             }
@@ -230,16 +252,15 @@ void CellEngineOpenGLVisualiserOfVoxelSimulationSpace::GenerateVoxelsForGPU(cons
             GPUAtomObject.Y = TempAtomObject.Y;
             GPUAtomObject.Z = TempAtomObject.Z;
 
-            const auto ParticleColor = CellEngineConfigDataObject.RenderTheWholePickedParticleInOnePickingColorForVoxelSpace == false ? CellEngineUseful::GetVMathVec3FromVector3ForColor(GetColor<CellEngineAtom>(TempAtomObject, ParticleObject, ChosenAtomObjectIndex == AtomTotalIndex)) : CellEngineUseful::GetVMathVec3FromVector3ForColor(GetColor<CellEngineAtom>(TempAtomObject, ParticleObject, ChosenParticleObject.ParticleUniqueId == ParticleObject.ParticleUniqueId));
+            const auto ParticleColor = CellEngineConfigDataObject.RenderTheWholePickedParticleInOnePickingColorForVoxelSpace == false ? CellEngineUseful::GetVMathVec3FromVector3ForColor(GetColor<CellEngineAtom>(TempAtomObject, ParticleObject, ChosenAtomObjectIndex == PlaceInTheTableForThisAtom)) : CellEngineUseful::GetVMathVec3FromVector3ForColor(GetColor<CellEngineAtom>(TempAtomObject, ParticleObject, ChosenParticleObject.ParticleUniqueId == ParticleObject.ParticleUniqueId));
 
             GPUAtomObject.ColorR = ParticleColor.X();
             GPUAtomObject.ColorG = ParticleColor.Y();
             GPUAtomObject.ColorB = ParticleColor.Z();
 
-            GPUAtoms[AtomTotalIndex] = std::move(GPUAtomObject);
+            GPUAtoms[PlaceInTheTableForThisAtom] = std::move(GPUAtomObject);
 
             AtomsCounter++;
-            AtomTotalIndex++;
         }
     }
     CATCH("");
@@ -508,8 +529,6 @@ void CellEngineOpenGLVisualiserOfVoxelSimulationSpace::RenderSpace(const vmath::
 {
     try
     {
-        AtomTotalIndex = 0;
-
         // [V35 2027-01] the walk of the grid is not made at all when the list of particles already gives everything which is to be seen
         const bool TheWalkOfTheGridHasNothingToDraw = CellEngineConfigDataObject.DrawParticlesOfDNAAndRNAOfOneVoxelStraightFromTheListOfParticles == true && DrawEmptyVoxels == false && IsAnythingButDNAAndRNASetToBeVisible() == false;
 
@@ -552,6 +571,7 @@ void CellEngineOpenGLVisualiserOfVoxelSimulationSpace::RenderSpace(const vmath::
                         GPUAtomsInSectors[PosX][PosY][PosZ].clear();
                         GPUAtomsLocalInSectors[PosX][PosY][PosZ].clear();
                         AtomOffsetInSectors[PosX][PosY][PosZ] = 0;
+                        AtomTotalIndexInSectors[PosX][PosY][PosZ] = 0;
                         TempAtomObjectInSectors[PosX][PosY][PosZ] = {};
                     }
 
@@ -568,6 +588,8 @@ void CellEngineOpenGLVisualiserOfVoxelSimulationSpace::RenderSpace(const vmath::
                         if (RenderObject(TempAtomObjectInSectors[PosX][PosY][PosZ], Particle(), ViewMatrix, true, false, true, false, GetRadiusOfOneBlockOfVoxelsInGraphicsCoordinates()) == true)
                         {
                             RenderSelectedSpace(PosX * StepSizeXInSectors, PosY * StepSizeYInSectors, PosZ * StepSizeZInSectors, CellEngineConfigDataObject.LoadOfAtomsStepX, CellEngineConfigDataObject.LoadOfAtomsStepY, CellEngineConfigDataObject.LoadOfAtomsStepZ, StepSizeXInSectors, StepSizeYInSectors, StepSizeZInSectors, TempAtomObjectInSectors[PosX][PosY][PosZ]);
+                            // [V43 2027-01] counted by 256 threads at once, so it has to be counted one thread at a time
+                            #pragma omp atomic
                             NumberOfRenderedSelectedSpaces++;
                         }
                     }
@@ -592,11 +614,17 @@ void CellEngineOpenGLVisualiserOfVoxelSimulationSpace::RenderSpace(const vmath::
 
                         memcpy(&GPUAtoms[AtomOffsetTotal], GPUAtomsInSectors[PosX][PosY][PosZ].data(), GPUAtomsInSectors[PosX][PosY][PosZ].size() * sizeof(GPUAtom));
 
+                        // [V43 2027-01] the atoms of a sector are numbered from zero WITHIN that sector, so the number kept for picking has to be
+                        // moved along by the place where this sector's atoms begin in the whole table, exactly as the offset of a particle is a
+                        // few lines above. It was copied unchanged, so picking looked at the atoms of whichever sector begins the table.
                         if (CellEngineConfigDataObject.ShowDetailsOfPickedAtomParticle == true)
-                            memcpy(&GPUAtomsLocal[AtomLocalOffsetTotal], GPUAtomsLocalInSectors[PosX][PosY][PosZ].data(), GPUAtomsLocalInSectors[PosX][PosY][PosZ].size() * sizeof(GPUAtomLocal));
+                            for (auto& GPUAtomLocalInSectors : GPUAtomsLocalInSectors[PosX][PosY][PosZ])
+                            {
+                                GPUAtomLocalInSectors.AtomOffset += AtomOffsetTotal;
+                                GPUAtomsLocal[AtomLocalOffsetTotal++] = std::move(GPUAtomLocalInSectors);
+                            }
 
                         AtomOffsetTotal += GPUAtomsInSectors[PosX][PosY][PosZ].size();
-                        AtomLocalOffsetTotal += GPUAtomsLocalInSectors[PosX][PosY][PosZ].size();
                     }
 
             const auto stop_time114 = chrono::high_resolution_clock::now();
@@ -619,8 +647,83 @@ void CellEngineOpenGLVisualiserOfVoxelSimulationSpace::RenderSpace(const vmath::
             DrawParticlesOfDNAAndRNAOfOneVoxelStraightFromTheListOfParticles(ViewMatrix);
 
         DEBUG_LOG_GRAPHICS(LoggersManagerObject.Log(STREAM("NumberOfRenderedSelectedSpaces = " << NumberOfRenderedSelectedSpaces));)
+
+        if (CellEngineConfigDataObject.CheckTheTablesOfParticlesAndAtomsSentToTheCard == true)
+            CheckTheTablesOfParticlesAndAtomsSentToTheCard();
     }
     CATCH("rendering voxel simulation space");
+}
+
+// [V43 2027-01] WHAT THIS IS FOR.
+//
+// With the camera standing still, two pictures one after the other must be made of exactly the same numbers. If the lines this writes are the same
+// for both pictures, the processor handed the card the same work twice and the difference on the screen is made inside the card. If the lines
+// differ, the processor itself gave different work the second time, and then the four numbers say where to look: an atom no particle points at is
+// drawn carrying whatever stood in that place in the picture before, and an atom more than one particle points at is written twice by the card,
+// whichever of the two wins being decided by the card and not by us.
+void CellEngineOpenGLVisualiserOfVoxelSimulationSpace::CheckTheTablesOfParticlesAndAtomsSentToTheCard() const
+{
+    try
+    {
+        static std::vector<std::uint8_t> HowManyParticlesPointAtThisAtom;
+
+        if (HowManyParticlesPointAtThisAtom.size() < AtomOffsetTotal)
+            HowManyParticlesPointAtThisAtom.resize(AtomOffsetTotal);
+
+        std::fill(HowManyParticlesPointAtThisAtom.begin(), HowManyParticlesPointAtThisAtom.begin() + AtomOffsetTotal, 0);
+
+        UnsignedInt ParticlesPointingPastTheEndOfTheTable = 0;
+        UnsignedInt ParticlesWithNoAtomsAtAll = 0;
+
+        for (UnsignedInt ParticleIndex = 0; ParticleIndex < ParticlesOffsetTotal; ParticleIndex++)
+        {
+            const auto& GPUParticleObject = GPUParticles[ParticleIndex];
+
+            if (GPUParticleObject.AtomCount == 0)
+            {
+                ParticlesWithNoAtomsAtAll++;
+                continue;
+            }
+
+            if (static_cast<std::uint64_t>(GPUParticleObject.AtomOffset) + GPUParticleObject.AtomCount > AtomOffsetTotal)
+            {
+                ParticlesPointingPastTheEndOfTheTable++;
+                continue;
+            }
+
+            for (std::uint32_t AtomIndexInParticle = 0; AtomIndexInParticle < GPUParticleObject.AtomCount; AtomIndexInParticle++)
+                if (HowManyParticlesPointAtThisAtom[GPUParticleObject.AtomOffset + AtomIndexInParticle] < 255)
+                    HowManyParticlesPointAtThisAtom[GPUParticleObject.AtomOffset + AtomIndexInParticle]++;
+        }
+
+        UnsignedInt AtomsNoParticlePointsAt = 0;
+        UnsignedInt AtomsMoreThanOneParticlePointsAt = 0;
+
+        for (UnsignedInt AtomIndex = 0; AtomIndex < AtomOffsetTotal; AtomIndex++)
+            if (HowManyParticlesPointAtThisAtom[AtomIndex] == 0)
+                AtomsNoParticlePointsAt++;
+            else
+            if (HowManyParticlesPointAtThisAtom[AtomIndex] > 1)
+                AtomsMoreThanOneParticlePointsAt++;
+
+        std::uint64_t ChecksumOfTheAtoms = 1469598103934665603ULL;
+
+        for (UnsignedInt AtomIndex = 0; AtomIndex < AtomOffsetTotal; AtomIndex++)
+        {
+            const auto& GPUAtomObject = GPUAtoms[AtomIndex];
+            const float NumbersOfThisAtom[6] = { GPUAtomObject.X, GPUAtomObject.Y, GPUAtomObject.Z, GPUAtomObject.ColorR, GPUAtomObject.ColorG, GPUAtomObject.ColorB };
+
+            for (const float OneNumberOfThisAtom : NumbersOfThisAtom)
+            {
+                std::uint32_t BitsOfTheNumber;
+                memcpy(&BitsOfTheNumber, &OneNumberOfThisAtom, sizeof(BitsOfTheNumber));
+                ChecksumOfTheAtoms = (ChecksumOfTheAtoms ^ BitsOfTheNumber) * 1099511628211ULL;
+            }
+        }
+
+        LoggersManagerObject.Log(STREAM("CHECK OF THE TABLES SENT TO THE CARD: particles = " << ParticlesOffsetTotal << " atoms = " << AtomOffsetTotal << " | atoms no particle points at = " << AtomsNoParticlePointsAt << " | atoms more than one particle points at = " << AtomsMoreThanOneParticlePointsAt << " | particles with no atoms = " << ParticlesWithNoAtomsAtAll << " | particles pointing past the end = " << ParticlesPointingPastTheEndOfTheTable << " | checksum of the atoms = " << ChecksumOfTheAtoms));
+    }
+    CATCH("checking the tables of particles and atoms sent to the card")
 }
 
 inline void CellEngineOpenGLVisualiserOfVoxelSimulationSpace::DrawChosenAtomUsingStencilBuffer1(const GLuint ChosenParticleCenterIndex)

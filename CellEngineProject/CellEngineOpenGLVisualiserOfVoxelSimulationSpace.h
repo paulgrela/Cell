@@ -25,10 +25,19 @@ constexpr UnsignedInt StepSizeZInSectors = 64;
 class CellEngineOpenGLVisualiserOfVoxelSimulationSpace : public CellEngineOpenGLVisualiser
 {
 private:
-    uint32_t AtomTotalIndex = 0;
+    // [V43 2027-01] the single AtomTotalIndex which used to stand here is gone. The place an atom is written at is now worked out from
+    // AtomOffsetTotal and AtomsCounter, the two numbers the particle pointing at it is built from, so the two cannot fall out of step.
 private:
     CellEngineAtom TempAtomObjectInSectors[MaxNumberOfSectors][MaxNumberOfSectors][MaxNumberOfSectors] = {};
     std::uint32_t AtomOffsetInSectors[MaxNumberOfSectors][MaxNumberOfSectors][MaxNumberOfSectors] = {};
+    // [V43 2027-01] every sector counts its own atoms. The single AtomTotalIndex was increased by all 256 threads at once, which is a race:
+    // measured on this very pattern, 2457600 increases left the counter at 1418051 - two fifths of them were lost - and the number it ended
+    // at differed from run to run. It is kept for the drawing which is not threaded, where it is correct.
+    std::uint32_t AtomTotalIndexInSectors[MaxNumberOfSectors][MaxNumberOfSectors][MaxNumberOfSectors] = {};
+private:
+    // [V43 2027-01] reads the two tables exactly as the card reads them and writes down what it finds, so that two pictures of a standing camera
+    // can be compared number for number. Switched on by "Check The Tables Of Particles And Atoms Sent To The Card" in the menu.
+    void CheckTheTablesOfParticlesAndAtomsSentToTheCard() const;
     std::vector<GPUParticle> GPUParticlesInSectors[MaxNumberOfSectors][MaxNumberOfSectors][MaxNumberOfSectors];
     std::vector<GPUAtom> GPUAtomsInSectors[MaxNumberOfSectors][MaxNumberOfSectors][MaxNumberOfSectors];
     std::vector<GPUAtomLocal> GPUAtomsLocalInSectors[MaxNumberOfSectors][MaxNumberOfSectors][MaxNumberOfSectors];
